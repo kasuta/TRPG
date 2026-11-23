@@ -767,6 +767,28 @@ FLT　その後表`;
     });
   }
 
+  // 真の姿を「名称【効果】\n説明」の形でコピー(空の部分は省く)
+  const copyTrueFormBtn = document.getElementById('copy_true_form_btn');
+  if (copyTrueFormBtn) {
+    copyTrueFormBtn.addEventListener('click', () => {
+      const val = (id) => (document.getElementById(id)?.value || '').trim();
+      const name = val('true_name');
+      const effect = val('true_effect');
+      const description = val('true_description');
+      const head = name + (effect ? `【${effect}】` : '');
+      const text = [head, description].filter(Boolean).join('\n');
+      if (!text) { showToast('真の姿が入力されていません。'); return; }
+      navigator.clipboard.writeText(text)
+        .then(() => {
+          const orig = copyTrueFormBtn.textContent;
+          copyTrueFormBtn.textContent = '✔';
+          setTimeout(() => { copyTrueFormBtn.textContent = orig; }, 1000);
+          showToast('真の姿をクリップボードにコピーしました！');
+        })
+        .catch(err => { console.error('コピーに失敗しました', err); showToast('コピーに失敗しました。'); });
+    });
+  }
+
   // ──────────────────────────────
   // 9. キャラシ画像の中身(生成とコピーは sheet-common.js の initSheetImageOutput)
   // ──────────────────────────────
