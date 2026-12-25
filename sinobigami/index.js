@@ -1,8 +1,9 @@
 // ==========================================
 // シノビガミ キャラシ作成サイト - メインスクリプト
 // ==========================================
-// マギロギと共通の処理(テーマ、トースト、タグ、立ち絵、ログイン、キャラ一覧、保存・共有リンクなど)は
-// ../common/sheet-common.js にあり、このファイルより先に読み込まれる。
+// マギロギと共通の処理は ../common/ にあり、このファイルより先に読み込まれる
+// (sheet-common.js: テーマ・トースト・タグ・行の増減・立ち絵・保存と共有リンク / character-list.js: ログインとキャラ一覧 /
+// sheet-image.js: キャラシ画像)。
 
 // ==========================================
 // PC表示モード：忍法/背景&関係/奥義&忍具の切り替え
@@ -24,14 +25,8 @@
   };
 
   // 非表示中に高さ0で固定されたテキストエリアを、表示された時点で再計算させる
-  const resyncTextareaHeights = (key) => {
-    (PAGE_ROOT_SELECTORS[key] || []).forEach(sel => {
-      const root = document.querySelector(sel);
-      if (!root) return;
-      root.querySelectorAll('textarea[data-resize-bound]').forEach(ta => {
-        ta.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-    });
+  const resyncPageHeights = (key) => {
+    (PAGE_ROOT_SELECTORS[key] || []).forEach(sel => resyncTextareaHeights(document.querySelector(sel)));
   };
 
   const applyPage = (key) => {
@@ -39,7 +34,7 @@
     document.documentElement.setAttribute('data-center-page', key);
     const page = CENTER_PAGES.find(p => p.key === key) || CENTER_PAGES[0];
     btn.textContent = page.label;
-    resyncTextareaHeights(key);
+    resyncPageHeights(key);
   };
 
   applyPage('ninpo');
@@ -80,39 +75,16 @@ const applyCharacterKindUI = () => {
 };
 document.getElementById('char_kind')?.addEventListener('change', applyCharacterKindUI);
 
-/** name属性から値を読むフィールドgetterを作る */
-const textField = (name) => (i) => {
-  const el = document.querySelector(`[name="${name}_${i}"]`);
-  return el ? (el.value || '') : '';
-};
-
-/** id属性からチェック状態を読むフィールドgetterを作る */
-const checkboxField = (name) => (i) => {
-  const el = document.getElementById(`${name}_${i}`);
-  return el ? el.checked : false;
-};
-
-/** existsSelector(i)が見つかる限りi=1,2,...と行を収集し、fieldGettersで各行のオブジェクトを組み立てる */
-const collectRows = (existsSelector, fieldGetters) => {
-  const rows = [];
-  let i = 1;
-  while (document.querySelector(existsSelector(i))) {
-    const row = {};
-    Object.entries(fieldGetters).forEach(([key, getter]) => { row[key] = getter(i); });
-    rows.push(row);
-    i++;
-  }
-  return rows;
-};
-
 /** 奥義データを収集 */
-const collectOugi = () => collectRows(i => `[name="ougi_name_${i}"]`, {
+const collectOugi = () => collectRows('ougi_name', {
   name: textField('ougi_name'),
   skill: textField('ougi_skill'),
   kaizou: textField('ougi_kaizou'),
   effect: textField('ougi_effect'),
 });
 
+/** 忍法の項目(保存データの短縮形の並び順でもある) */
+const NINPO_FIELDS = ['name', 'type', 'skill', 'range', 'cost', 'effect', 'ref'];
 const NINPO_TEXT_FIELD_ORDER = ['type', 'range', 'cost', 'skill', 'ref'];
 const NINPO_LABEL_MAP = {
   type: 'タイプ',
@@ -125,23 +97,13 @@ let ninpoInputMode = 'grid';
 
 const normalizeNinpoText = (value = '') => String(value).replace(/\r\n/g, '\n');
 
-const NINPO_TYPE_LABEL_MAP = {
-  '攻撃': '攻撃忍法',
-  'サポート': 'サポート忍法',
-  '装備': '装備忍法',
-};
+const NINPO_TYPES = ['攻撃', 'サポート', '装備'];
 
+/** 「攻撃忍法」などを、表の選択肢(「攻撃」)にする */
 const normalizeNinpoType = (value = '') => {
   const trimmed = String(value).trim();
-  if (!trimmed) return '';
-  if (trimmed.endsWith('忍法')) {
-    const base = trimmed.replace(/忍法$/, '');
-    if (NINPO_TYPE_LABEL_MAP[base]) return base;
-  }
-  if (Object.values(NINPO_TYPE_LABEL_MAP).includes(trimmed)) {
-    return Object.entries(NINPO_TYPE_LABEL_MAP).find(([, label]) => label === trimmed)?.[0] || trimmed;
-  }
-  return trimmed;
+  const base = trimmed.replace(/忍法$/, '');
+  return NINPO_TYPES.includes(base) ? base : trimmed;
 };
 
 const escapeNinpoText = (value = '') => normalizeNinpoText(value).trimEnd();
@@ -210,7 +172,7 @@ const serializeNinpoBlock = (row = {}) => {
   NINPO_TEXT_FIELD_ORDER.forEach(field => {
     const label = NINPO_LABEL_MAP[field];
     const value = escapeNinpoText(field === 'type'
-      ? (NINPO_TYPE_LABEL_MAP[row[field]] || (row[field] ? `${row[field]}忍法` : ''))
+      ? (row[field] ? `${row[field]}忍法` : '')
       : (row[field] || ''));
     lines.push(`${label}：${value}`);
   });
@@ -223,23 +185,11 @@ const serializeNinpoBlock = (row = {}) => {
 const isNinpoGridRowDisabled = (i) => !!document.querySelector(`.btn-ninpo-disable[data-ninpo-row="${i}"]`)?.classList.contains('is-disabled');
 
 const collectNinpoFromGrid = ({ includeDisabled = true } = {}) => {
-  const ninpo = [];
-  let i = 1;
-  let nameEl;
-  while ((nameEl = document.querySelector(`[name="ninpo_name_${i}"]`))) {
-    if (!includeDisabled && isNinpoGridRowDisabled(i)) { i++; continue; }
-    ninpo.push({
-      name: normalizeNinpoName(nameEl.value || ''),
-      type: textField('ninpo_type')(i),
-      skill: textField('ninpo_skill')(i),
-      range: textField('ninpo_range')(i),
-      cost: textField('ninpo_cost')(i),
-      effect: textField('ninpo_effect')(i),
-      ref: textField('ninpo_ref')(i),
-    });
-    i++;
-  }
-  return ninpo;
+  const rows = collectRows('ninpo_name',
+    Object.fromEntries(NINPO_FIELDS.map(field => [field, textField(`ninpo_${field}`)])));
+  return rows
+    .map(row => ({ ...row, name: normalizeNinpoName(row.name) }))
+    .filter((_, index) => includeDisabled || !isNinpoGridRowDisabled(index + 1));
 };
 
 /**
@@ -261,9 +211,7 @@ const collectNinpoFromText = ({ includeDisabled = true } = {}) => collectNinpoTe
   .filter(entry => includeDisabled || !entry.disabled)
   .map(entry => entry.row);
 
-/** 指定フィールドが全てfalsyな行を「空行」とみなす判定関数を作る */
-const makeEmptyRowChecker = (fields) => (row = {}) => fields.every(field => !row[field]);
-const isEmptyNinpoRow = makeEmptyRowChecker(['name', 'type', 'skill', 'range', 'cost', 'effect', 'ref']);
+const isEmptyNinpoRow = makeEmptyRowChecker(NINPO_FIELDS);
 const isEmptyOugiRow = makeEmptyRowChecker(['name', 'skill', 'kaizou', 'effect']);
 const isEmptyHaikeiRow = makeEmptyRowChecker(['name', 'merit', 'cost', 'effect', 'ref']);
 const isEmptyRelationRow = makeEmptyRowChecker(['name', 'location', 'secret', 'ougi', 'emotion_sign', 'emotion']);
@@ -278,7 +226,7 @@ const collectNinpo = ({ includeDisabled = true } = {}) => {
 };
 
 /** 背景データを収集 */
-const collectHaikei = () => collectRows(i => `[name="haikei_name_${i}"]`, {
+const collectHaikei = () => collectRows('haikei_name', {
   name: textField('haikei_name'),
   merit: textField('haikei_merit'),
   cost: textField('haikei_cost'),
@@ -287,7 +235,7 @@ const collectHaikei = () => collectRows(i => `[name="haikei_name_${i}"]`, {
 });
 
 /** 関係データを収集 */
-const collectRelations = () => collectRows(i => `[name="relation_name_${i}"]`, {
+const collectRelations = () => collectRows('relation_name', {
   name: textField('relation_name'),
   location: checkboxField('relation_location'),
   secret: checkboxField('relation_secret'),
@@ -297,7 +245,7 @@ const collectRelations = () => collectRows(i => `[name="relation_name_${i}"]`, {
 });
 
 /** 忍具の自由記述の行(兵糧丸・神通丸・遁甲符以外)を収集 */
-const collectNingu = () => collectRows(i => `[name="ningu_item_name_${i}"]`, {
+const collectNingu = () => collectRows('ningu_item_name', {
   name: textField('ningu_item_name'),
   count: textField('ningu_item_count'),
 });
@@ -317,24 +265,6 @@ const legacyNinguOtherRow = (value = '') => {
   return /^[\d０-９]+$/.test(text) ? { name: 'その他', count: text } : { name: text, count: '' };
 };
 
-/** 習得済み特技IDリストを返す */
-/** リストの末尾からrowSize個の子要素を削除する（ヘッダー行数以下にはしない） */
-const removeLastRow = (list, headerCount, rowSize) => {
-  if (!list || list.children.length <= headerCount) return false;
-  for (let i = 0; i < rowSize; i++) {
-    if (list.lastElementChild) list.removeChild(list.lastElementChild);
-  }
-  return true;
-};
-
-/** 指定コンテナ・セレクタに対する行単位の自動リサイズbinderを作る（二重バインド防止付き） */
-const bindAutoResize = (container, selector) => (textarea) => {
-  if (textarea.dataset.resizeBound) return;
-  textarea.dataset.resizeBound = 'true';
-  textarea.addEventListener('input', () => resizeTextareaRow(container, selector, textarea.dataset.row));
-  resizeTextareaRow(container, selector, textarea.dataset.row);
-};
-
 // ==========================================
 // DOMContentLoaded — すべての初期化を集約
 // ==========================================
@@ -352,10 +282,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /** 奥義の情報をクリップボードにコピー */
   const copyOugiToClipboard = (n) => {
-    const name = (document.querySelector(`[name="ougi_name_${n}"]`)?.value || '').trim();
-    const skill = (document.querySelector(`[name="ougi_skill_${n}"]`)?.value || '').trim();
-    const kaizou = (document.querySelector(`[name="ougi_kaizou_${n}"]`)?.value || '').trim();
-    const effect = (document.querySelector(`[name="ougi_effect_${n}"]`)?.value || '').trim();
+    const [name, skill, kaizou, effect] = ['name', 'skill', 'kaizou', 'effect']
+      .map(field => textField(`ougi_${field}`)(n).trim());
     const lines = [];
     if (name) lines.push(`奥義名: ${name}`);
     if (skill) lines.push(`指定特技: ${skill}`);
@@ -379,69 +307,41 @@ document.addEventListener('DOMContentLoaded', () => {
   const ougiList = document.getElementById('ougi_list');
   const addOugiBtn = document.getElementById('add_ougi_btn');
   const removeOugiBtn = document.getElementById('remove_ougi_btn');
-  let ougiCount = 0;
-  const OUGI_HEADER_COUNT = 5;
-  const OUGI_ROW_SIZE = 5;
 
   const bindOugiTextarea = bindAutoResize(ougiList, '.ougi-textarea');
 
-  const addOugiRow = () => {
-    ougiCount++;
-    const n = ougiCount;
-    const rowHTML = `
+  const ougiRows = createRowList(ougiList, (n) => `
       <textarea name="ougi_name_${n}" class="ougi-textarea" rows="1" data-row="o${n}"></textarea>
       <textarea name="ougi_skill_${n}" class="ougi-textarea" rows="1" data-row="o${n}"></textarea>
       <textarea name="ougi_kaizou_${n}" class="ougi-textarea" rows="1" data-row="o${n}"></textarea>
       <textarea name="ougi_effect_${n}" class="ougi-textarea" rows="1" data-row="o${n}"></textarea>
-      <div class="ougi-copy-cell"><button type="button" class="btn ougi-copy-btn" data-ougi-index="${n}" title="奥義情報をコピー">コピー</button></div>`;
-    ougiList.insertAdjacentHTML('beforeend', rowHTML);
+      <div class="ougi-copy-cell"><button type="button" class="btn ougi-copy-btn" data-ougi-index="${n}" title="奥義情報をコピー">コピー</button></div>`,
+  (n) => {
     ougiList.querySelectorAll(`.ougi-textarea[data-row="o${n}"]`).forEach(bindOugiTextarea);
     ougiList.querySelector(`.ougi-copy-btn[data-ougi-index="${n}"]`).addEventListener('click', () => copyOugiToClipboard(n));
-  };
+  });
 
-  const removeOugiRow = () => {
-    if (ougiCount === 0) return;
-    if (removeLastRow(ougiList, OUGI_HEADER_COUNT, OUGI_ROW_SIZE)) ougiCount = Math.max(0, ougiCount - 1);
-  };
-
-  if (ougiList) {
-    addOugiRow();
-    ougiList.querySelectorAll('.ougi-textarea').forEach(bindOugiTextarea);
-  }
-  if (addOugiBtn) addOugiBtn.addEventListener('click', addOugiRow);
-  if (removeOugiBtn) removeOugiBtn.addEventListener('click', removeOugiRow);
+  ougiRows.add();
+  if (addOugiBtn) addOugiBtn.addEventListener('click', () => ougiRows.add());
+  if (removeOugiBtn) removeOugiBtn.addEventListener('click', () => ougiRows.removeLast());
 
   // ──────────────────────────────
-  // 1a'. 忍具セクション(自由記述の行)
+  // 1a'. 忍具セクション(自由記述の行。兵糧丸・神通丸・遁甲符の3行は HTML にあり、消さない)
   // ──────────────────────────────
   const ninguList = document.getElementById('ningu_list');
   const addNinguBtn = document.getElementById('add_ningu_btn');
   const removeNinguBtn = document.getElementById('remove_ningu_btn');
-  let ninguCount = 0;
-  // 兵糧丸・神通丸・遁甲符の3行(ラベル+入力欄)は消さない
-  const NINGU_FIXED_COUNT = 6;
-  const NINGU_ROW_SIZE = 2;
 
-  const addNinguRow = (row = {}) => {
-    if (!ninguList) return;
-    ninguCount++;
-    const n = ninguCount;
-    ninguList.insertAdjacentHTML('beforeend', `
+  const ninguRows = createRowList(ninguList, (n) => `
       <input name="ningu_item_name_${n}" type="text" class="ningu-input ningu-name-input" placeholder="忍具名" aria-label="忍具名" />
-      <input name="ningu_item_count_${n}" type="text" class="ningu-input" aria-label="個数" />`);
-    ninguList.querySelector(`[name="ningu_item_name_${n}"]`).value = row.name || '';
-    ninguList.querySelector(`[name="ningu_item_count_${n}"]`).value = row.count || '';
-  };
+      <input name="ningu_item_count_${n}" type="text" class="ningu-input" aria-label="個数" />`,
+  (n, row = {}) => {
+    byName(`ningu_item_name_${n}`).value = row.name || '';
+    byName(`ningu_item_count_${n}`).value = row.count || '';
+  });
 
-  const removeNinguRow = () => {
-    if (ninguCount === 0) return;
-    if (removeLastRow(ninguList, NINGU_FIXED_COUNT, NINGU_ROW_SIZE)) ninguCount = Math.max(0, ninguCount - 1);
-  };
-
-  const clearNinguRows = () => { while (ninguCount > 0) removeNinguRow(); };
-
-  if (addNinguBtn) addNinguBtn.addEventListener('click', () => addNinguRow());
-  if (removeNinguBtn) removeNinguBtn.addEventListener('click', removeNinguRow);
+  if (addNinguBtn) addNinguBtn.addEventListener('click', () => ninguRows.add());
+  if (removeNinguBtn) removeNinguBtn.addEventListener('click', () => ninguRows.removeLast());
 
   // ──────────────────────────────
   // 1b. 忍法セクション
@@ -453,9 +353,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const ninpoModeToggleBtn = document.getElementById('ninpo_mode_toggle_btn');
   const addNinpoBtn = document.getElementById('add_ninpo_btn');
   const removeNinpoBtn = document.getElementById('remove_ninpo_btn');
-  let ninpoCount = 0;
-  const NINPO_HEADER_COUNT = 8;
-  const NINPO_ROW_SIZE = 8;
 
   const bindNinpoTextarea = bindAutoResize(ninpoList, '.ninpo-textarea');
 
@@ -511,14 +408,6 @@ document.addEventListener('DOMContentLoaded', () => {
     renumberNinpoTextRows();
   };
 
-  const clearNinpoGridRows = () => {
-    if (!ninpoList) return;
-    while (ninpoList.children.length > NINPO_HEADER_COUNT) {
-      ninpoList.removeChild(ninpoList.lastElementChild);
-    }
-    ninpoCount = 0;
-  };
-
   const clearNinpoTextRows = () => {
     if (!ninpoTextList) return;
     ninpoTextList.innerHTML = '';
@@ -536,79 +425,42 @@ document.addEventListener('DOMContentLoaded', () => {
   const syncNinpoGridFromText = () => {
     if (!ninpoList) return;
     const entries = collectNinpoTextEntries();
-    clearNinpoGridRows();
+    ninpoRows.clear();
     const renderEntries = entries.length ? entries : [{ row: {}, disabled: false }];
     renderEntries.forEach(({ row, disabled }) => {
-      addNinpoRow(row);
-      if (disabled) toggleNinpoDisable(ninpoCount);
+      const n = ninpoRows.add(row);
+      if (disabled) toggleNinpoDisable(n);
     });
   };
 
   const updateNinpoModeUI = () => {
-    if (!ninpoSection) return;
-    const isText = ninpoInputMode === 'text';
-    ninpoSection.classList.toggle('ninpo-mode-text', isText);
-    ninpoSection.classList.toggle('ninpo-mode-grid', !isText);
     if (ninpoModeToggleBtn) ninpoModeToggleBtn.textContent = '切り替え';
-    if (ninpoTextWrap) ninpoTextWrap.setAttribute('aria-hidden', String(!isText));
-    if (ninpoList) ninpoList.setAttribute('aria-hidden', String(isText));
+    applyInputModeUI('ninpo', ninpoInputMode === 'text', { section: ninpoSection, textWrap: ninpoTextWrap, grid: ninpoList });
   };
 
   const setNinpoMode = (mode) => {
     if (mode === ninpoInputMode) return;
-    if (mode === 'text') {
-      syncNinpoTextFromGrid();
-      ninpoInputMode = 'text';
-      updateNinpoModeUI();
-      if (ninpoSection) void ninpoSection.offsetHeight;
-      if (ninpoTextList) {
-        ninpoTextList.querySelectorAll('.ninpo-text-block').forEach(textarea => {
-          textarea.dispatchEvent(new Event('input', { bubbles: true }));
-        });
-      }
-      return;
-    }
-    syncNinpoGridFromText();
-    ninpoInputMode = 'grid';
+    if (mode === 'text') syncNinpoTextFromGrid();
+    else syncNinpoGridFromText();
+    ninpoInputMode = mode;
     updateNinpoModeUI();
-    if (ninpoSection) void ninpoSection.offsetHeight;
-    if (ninpoList) {
-      ninpoList.querySelectorAll('.ninpo-textarea').forEach(textarea => {
-        textarea.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-    }
+    // 表示されてから高さを合わせ直す(非表示の間は高さを計算できないため)
+    resyncTextareaHeights(mode === 'text' ? ninpoTextList : ninpoList);
   };
 
   /** 忍法の行を入れ替える */
   const swapNinpoRows = (rowA, rowB) => {
-    if (rowA < 1 || rowB < 1 || rowA > ninpoCount || rowB > ninpoCount || rowA === rowB) return;
-    const fields = ['name', 'type', 'skill', 'range', 'cost', 'effect', 'ref'];
-    fields.forEach(f => {
-      const elA = document.querySelector(`[name="ninpo_${f}_${rowA}"]`);
-      const elB = document.querySelector(`[name="ninpo_${f}_${rowB}"]`);
-      if (elA && elB) {
-        const tmp = elA.value;
-        elA.value = elB.value;
-        elB.value = tmp;
-      }
-    });
-    const btnA = document.querySelector(`.btn-ninpo-disable[data-ninpo-row="${rowA}"]`);
-    const btnB = document.querySelector(`.btn-ninpo-disable[data-ninpo-row="${rowB}"]`);
-    if (btnA && btnB) {
-      const disA = btnA.classList.contains('is-disabled');
-      const disB = btnB.classList.contains('is-disabled');
-      if (disA !== disB) {
-        if (disA) { toggleNinpoDisable(rowA); toggleNinpoDisable(rowB); }
-        else { toggleNinpoDisable(rowB); toggleNinpoDisable(rowA); }
-      }
+    if (rowA < 1 || rowB < 1 || rowA > ninpoRows.count || rowB > ninpoRows.count || rowA === rowB) return;
+    swapRowValues('ninpo', NINPO_FIELDS, rowA, rowB);
+    // 無効化(✕)の状態が違うときは、両方を反転して入れ替える
+    if (isNinpoGridRowDisabled(rowA) !== isNinpoGridRowDisabled(rowB)) {
+      toggleNinpoDisable(rowA);
+      toggleNinpoDisable(rowB);
     }
     [rowA, rowB].forEach(r => resizeTextareaRow(ninpoList, '.ninpo-textarea', String(r)));
   };
 
-  const addNinpoRow = (row = {}, { skipResize = false } = {}) => {
-    ninpoCount++;
-    const n = ninpoCount;
-    const rowHTML = `
+  const ninpoRows = createRowList(ninpoList, (n) => `
       <textarea name="ninpo_name_${n}" class="ninpo-textarea" rows="1" data-row="${n}"></textarea>
       <select name="ninpo_type_${n}">
         <option value="攻撃">攻撃</option>
@@ -624,35 +476,23 @@ document.addEventListener('DOMContentLoaded', () => {
         <button type="button" class="btn-move btn-move-up" data-ninpo-row="${n}" title="上へ移動">▲</button>
         <button type="button" class="btn-move btn-ninpo-disable" data-ninpo-row="${n}" title="無効化切替">✕</button>
         <button type="button" class="btn-move btn-move-down" data-ninpo-row="${n}" title="下へ移動">▼</button>
-      </div>`;
-    ninpoList.insertAdjacentHTML('beforeend', rowHTML);
-    const setValue = (name, value) => {
-      const el = document.querySelector(`[name="ninpo_${name}_${n}"]`);
-      if (el) el.value = value || '';
-    };
-    setValue('name', row.name);
-    setValue('type', row.type || '攻撃');
-    setValue('skill', row.skill);
-    setValue('range', row.range);
-    setValue('cost', row.cost);
-    setValue('effect', row.effect);
-    setValue('ref', row.ref);
+      </div>`,
+  // skipResize: まとめて足すときは、最後に resizeNinpoGridRows で高さを合わせる
+  (n, row = {}, { skipResize = false } = {}) => {
+    NINPO_FIELDS.forEach(field => {
+      byName(`ninpo_${field}_${n}`).value = row[field] || (field === 'type' ? '攻撃' : '');
+    });
     ninpoList.querySelectorAll(`.ninpo-textarea[data-row="${n}"]`).forEach(bindNinpoTextarea);
     if (!skipResize) resizeTextareaRow(ninpoList, '.ninpo-textarea', String(n));
-  };
+  });
 
   /** 忍法行の無効化状態を切り替え */
   const toggleNinpoDisable = (row) => {
     const btn = document.querySelector(`.btn-ninpo-disable[data-ninpo-row="${row}"]`);
     if (!btn) return;
     const isDisabled = btn.classList.toggle('is-disabled');
-    const fields = ['name', 'type', 'skill', 'range', 'cost', 'effect', 'ref'];
-    fields.forEach(f => {
-      const el = document.querySelector(`[name="ninpo_${f}_${row}"]`);
-      if (el) el.classList.toggle('ninpo-cell-disabled', isDisabled);
-    });
-    const moveContainer = btn.closest('.ninpo-move-btns');
-    if (moveContainer) moveContainer.classList.toggle('ninpo-cell-disabled', isDisabled);
+    NINPO_FIELDS.forEach(field => byName(`ninpo_${field}_${row}`)?.classList.toggle('ninpo-cell-disabled', isDisabled));
+    btn.closest('.ninpo-move-btns')?.classList.toggle('ninpo-cell-disabled', isDisabled);
   };
 
   if (ninpoList) {
@@ -670,36 +510,22 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  const removeNinpoRow = () => {
-    if (ninpoInputMode === 'text') {
-      removeNinpoTextRow();
-      return;
-    }
-    if (!ninpoList || ninpoCount <= 1) return;
-    for (let i = 0; i < NINPO_ROW_SIZE; i++) {
-      if (ninpoList.lastElementChild) ninpoList.removeChild(ninpoList.lastElementChild);
-    }
-    ninpoCount = Math.max(0, ninpoCount - 1);
+  /** 新規作成時の忍法(接近戦攻撃の行と、空の行) */
+  const addInitialNinpoRows = () => {
+    ninpoRows.add({ name: '接近戦攻撃', type: '攻撃', range: '1', cost: '0', effect: '接近戦ダメージを1点与える。', ref: '基78' }, { skipResize: true });
+    ninpoRows.add({}, { skipResize: true });
+    resizeNinpoGridRows();
   };
 
-  if (ninpoList) {
-    addNinpoRow();
-    const setVal = (name, val) => { const el = document.querySelector(`[name="${name}"]`); if (el) el.value = val; };
-    setVal('ninpo_name_1', '接近戦攻撃');
-    setVal('ninpo_type_1', '攻撃');
-    setVal('ninpo_range_1', '1');
-    setVal('ninpo_cost_1', '0');
-    setVal('ninpo_effect_1', '接近戦ダメージを1点与える。');
-    setVal('ninpo_ref_1', '基78');
-    addNinpoRow();
-    ninpoList.querySelectorAll('.ninpo-textarea').forEach(bindNinpoTextarea);
-    resizeNinpoGridRows();
-  }
+  if (ninpoList) addInitialNinpoRows();
   if (addNinpoBtn) addNinpoBtn.addEventListener('click', () => {
     if (ninpoInputMode === 'text') addNinpoTextRow();
-    else addNinpoRow();
+    else ninpoRows.add();
   });
-  if (removeNinpoBtn) removeNinpoBtn.addEventListener('click', removeNinpoRow);
+  if (removeNinpoBtn) removeNinpoBtn.addEventListener('click', () => {
+    if (ninpoInputMode === 'text') removeNinpoTextRow();
+    else if (ninpoRows.count > 1) ninpoRows.removeLast(); // 表は1行残す
+  });
   if (ninpoModeToggleBtn) ninpoModeToggleBtn.addEventListener('click', () => setNinpoMode(ninpoInputMode === 'grid' ? 'text' : 'grid'));
 
   updateNinpoModeUI();
@@ -710,16 +536,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const haikeiList = document.getElementById('haikei_list');
   const addHaikeiBtn = document.getElementById('add_haikei_btn');
   const removeHaikeiBtn = document.getElementById('remove_haikei_btn');
-  let haikeiCount = 0;
-  const HAIKEI_HEADER_COUNT = 5;
-  const HAIKEI_ROW_SIZE = 5;
 
   const bindHaikeiTextarea = bindAutoResize(haikeiList, '.haikei-textarea');
 
-  const addHaikeiRow = () => {
-    haikeiCount++;
-    const n = haikeiCount;
-    const rowHTML = `
+  const haikeiRows = createRowList(haikeiList, (n) => `
       <textarea name="haikei_name_${n}" class="haikei-textarea" rows="1" data-row="h${n}"></textarea>
       <select name="haikei_merit_${n}">
         <option value="長所">長所</option>
@@ -727,22 +547,12 @@ document.addEventListener('DOMContentLoaded', () => {
       </select>
       <input type="text" name="haikei_cost_${n}" />
       <textarea name="haikei_effect_${n}" class="haikei-textarea" rows="1" data-row="h${n}"></textarea>
-      <input type="text" name="haikei_ref_${n}" />`;
-    haikeiList.insertAdjacentHTML('beforeend', rowHTML);
-    haikeiList.querySelectorAll(`.haikei-textarea[data-row="h${n}"]`).forEach(bindHaikeiTextarea);
-  };
+      <input type="text" name="haikei_ref_${n}" />`,
+  (n) => haikeiList.querySelectorAll(`.haikei-textarea[data-row="h${n}"]`).forEach(bindHaikeiTextarea));
 
-  const removeHaikeiRow = () => {
-    if (haikeiCount === 0) return;
-    if (removeLastRow(haikeiList, HAIKEI_HEADER_COUNT, HAIKEI_ROW_SIZE)) haikeiCount = Math.max(0, haikeiCount - 1);
-  };
-
-  if (haikeiList) {
-    addHaikeiRow();
-    haikeiList.querySelectorAll('.haikei-textarea').forEach(bindHaikeiTextarea);
-  }
-  if (addHaikeiBtn) addHaikeiBtn.addEventListener('click', addHaikeiRow);
-  if (removeHaikeiBtn) removeHaikeiBtn.addEventListener('click', removeHaikeiRow);
+  haikeiRows.add();
+  if (addHaikeiBtn) addHaikeiBtn.addEventListener('click', () => haikeiRows.add());
+  if (removeHaikeiBtn) removeHaikeiBtn.addEventListener('click', () => haikeiRows.removeLast());
 
   // ──────────────────────────────
   // 2. 関係セクション
@@ -750,16 +560,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const relationList = document.getElementById('relation_list');
   const addRelationBtn = document.getElementById('add_relation_btn');
   const removeRelationBtn = document.getElementById('remove_relation_btn');
-  let relationCount = 0;
-  const RELATION_HEADER_COUNT = 5;
-  const RELATION_ROW_SIZE = 5;
 
   const bindRelationTextarea = bindAutoResize(relationList, '.relation-textarea');
 
-  const addRelationRow = () => {
-    relationCount++;
-    const n = relationCount;
-    relationList.insertAdjacentHTML('beforeend', `
+  const relationRows = createRowList(relationList, (n) => `
       <textarea name="relation_name_${n}" class="relation-textarea" rows="1" data-row="${n}"></textarea>
       <div class="relation-checkbox-cell">
         <div class="box-container">
@@ -782,18 +586,12 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="emotion-cell">
         <input type="checkbox" id="relation_emotion_sign_${n}" class="emotion-sign-toggle" title="＋/－切り替え" />
         <textarea name="relation_emotion_${n}" class="relation-textarea" rows="1" data-row="${n}"></textarea>
-      </div>`);
-    relationList.querySelectorAll(`.relation-textarea[data-row="${n}"]`).forEach(bindRelationTextarea);
-  };
+      </div>`,
+  (n) => relationList.querySelectorAll(`.relation-textarea[data-row="${n}"]`).forEach(bindRelationTextarea));
 
-  const removeRelationRow = () => {
-    if (relationCount === 0) return;
-    if (removeLastRow(relationList, RELATION_HEADER_COUNT, RELATION_ROW_SIZE)) relationCount = Math.max(0, relationCount - 1);
-  };
-
-  if (relationList) addRelationRow();
-  if (addRelationBtn) addRelationBtn.addEventListener('click', addRelationRow);
-  if (removeRelationBtn) removeRelationBtn.addEventListener('click', removeRelationRow);
+  if (relationList) relationRows.add();
+  if (addRelationBtn) addRelationBtn.addEventListener('click', () => relationRows.add());
+  if (removeRelationBtn) removeRelationBtn.addEventListener('click', () => relationRows.removeLast());
 
   // ──────────────────────────────
   // 2b. 上位流派 → ギャップ自動設定
@@ -823,47 +621,56 @@ document.addEventListener('DOMContentLoaded', () => {
   // ──────────────────────────────
   // 3. 保存データの組み立てと反映(JSONファイル・サーバーへの保存・共有リンクは sheet-common.js)
   // ──────────────────────────────
+  /** 行を増減できる欄(奥義・忍法・背景・関係・忍具の自由記述)の name */
+  const ROW_FIELD_PATTERN = /^(ougi_|ninpo_|haikei_|relation_|ningu_item_)/;
+  const getRevealPassword = () => document.getElementById('reveal_password')?.value || '';
+
   /** 現在の入力内容からセーブデータ(JSON化可能なオブジェクト)を構築 */
   const buildSaveData = () => {
     const data = { inputs: {}, checkboxes: {}, ougi: [], ninpo: [], relations: [], image: savedImageBase64 };
 
-    document.querySelectorAll('input[type="text"], input[type="number"], select, textarea').forEach(el => {
-      // 一覧パネル(ログイン・検索)の入力と、タグの入力欄(タグは tags に入れる)は保存しない
-      if (el.closest('#history_panel') || el.id === 'tag_input') return;
-      if (el.id === 'reveal_password' || el.id === 'reveal_password_prompt_input') return;
-      // 行を増減できる欄(奥義・忍法・背景・関係・忍具)は、下でそれぞれの配列に入れるので、inputs には入れない
-      if (/^(ougi_|ninpo_|haikei_|relation_|ningu_item_)/.test(el.name || '')) return;
+    sheetTextFields().forEach(el => {
+      // タグの入力欄(タグは tags に入れる)と、隠す欄のパスワード(revealPassword に入れる)は inputs に入れない
+      if (['tag_input', 'reveal_password', 'reveal_password_prompt_input'].includes(el.id)) return;
+      // 行を増減できる欄は、下でそれぞれの配列に入れる
+      if (ROW_FIELD_PATTERN.test(el.name || '')) return;
       data.inputs[el.id || el.name] = el.value;
     });
     data.tags = [...characterTags];
     document.querySelectorAll('input[type="checkbox"]').forEach(el => {
-      if (!el.id.startsWith('relation_secret_') && !el.id.startsWith('relation_ougi_') && !el.id.startsWith('relation_location_') && !el.id.startsWith('relation_emotion_sign_')) {
-        data.checkboxes[el.id] = el.checked;
-      }
+      if (!/^relation_(secret|ougi|location|emotion_sign)_/.test(el.id)) data.checkboxes[el.id] = el.checked;
     });
     data.ougi = collectOugi().filter(row => !isEmptyOugiRow(row));
     data.ninpo = collectNinpo().filter(row => !isEmptyNinpoRow(row));
     data.haikei = collectHaikei().filter(row => !isEmptyHaikeiRow(row));
     data.relations = collectRelations().filter(row => !isEmptyRelationRow(row));
     data.ningu = collectNingu().filter(row => !isEmptyNinguRow(row));
-    const revealPasswordInput = document.getElementById('reveal_password');
-    data.revealPassword = revealPasswordInput ? revealPasswordInput.value : '';
+    data.revealPassword = getRevealPassword();
     return data;
   };
 
   /** フォームの入力欄(隠す欄のパスワードを含む)・チェック状態・画像・タグを初期状態にクリアする(applyLoadedData/resetCharacterFormで共有) */
   const clearCharacterForm = () => {
-    document.querySelectorAll('input[type="text"], input[type="number"], select, textarea').forEach(el => {
-      if (el.closest('#history_panel') || el.id === 'reveal_password_prompt_input') return;
-      if (/^(ougi_|ninpo_|haikei_|relation_|ningu_item_)/.test(el.name || '')) return;
-      if (el.tagName === 'SELECT') el.selectedIndex = 0;
-      else el.value = '';
-    });
+    clearSheetFields(el => el.id === 'reveal_password_prompt_input' || ROW_FIELD_PATTERN.test(el.name || ''));
     document.querySelectorAll('.skill-check, .gap-check').forEach(cb => { cb.checked = false; });
     document.querySelectorAll('.damage-check').forEach(el => { el.dataset.state = '0'; });
     clearCharacterImage();
-    characterTags = [];
-    renderTagChips();
+    setCharacterTags([]);
+  };
+
+  /**
+   * 奥義・背景・関係の行を、保存データの行で作り直す。fill(n, row) は n 行目の欄に値を入れる。
+   * 1件も無いと欄ごと消えて見えるので、新規作成時と同じく空の行を1つ残す
+   */
+  const replaceRows = (rows, items, fill) => {
+    rows.clear();
+    items.forEach(item => fill(rows.add(), item));
+    if (rows.count === 0) rows.add();
+  };
+  /** n 行目の欄「prefix_項目_n」に values を入れ、resizeField の欄の高さを合わせる */
+  const fillRow = (prefix, n, values, resizeField) => {
+    Object.entries(values).forEach(([field, value]) => { byName(`${prefix}_${field}_${n}`).value = value || ''; });
+    byName(`${prefix}_${resizeField}_${n}`).dispatchEvent(new Event('input'));
   };
 
   /** セーブデータ(JSON)を現在のフォームへ反映(前のキャラの残留を防ぐため、まず全体をクリアしてから適用) */
@@ -871,72 +678,40 @@ document.addEventListener('DOMContentLoaded', () => {
     clearCharacterForm();
 
     applyInputsAndCheckboxes(data);
-    characterTags = normalizeTags(data.tags);
-    renderTagChips();
+    setCharacterTags(data.tags);
     if (data.ougi) {
-      while (document.querySelectorAll('.ougi-textarea[name^="ougi_name_"]').length > 0) removeOugiRow();
-      data.ougi.filter(row => !isEmptyOugiRow(row)).forEach((og, idx) => {
-        addOugiRow();
-        const i = idx + 1;
-        const q = (s) => document.querySelector(s);
-        q(`[name="ougi_name_${i}"]`).value = og.name || '';
-        q(`[name="ougi_skill_${i}"]`).value = og.skill || '';
-        q(`[name="ougi_kaizou_${i}"]`).value = og.kaizou || '';
-        q(`[name="ougi_effect_${i}"]`).value = og.effect || '';
-        q(`[name="ougi_effect_${i}"]`).dispatchEvent(new Event('input'));
+      replaceRows(ougiRows, data.ougi.filter(row => !isEmptyOugiRow(row)), (i, og) => {
+        fillRow('ougi', i, { name: og.name, skill: og.skill, kaizou: og.kaizou, effect: og.effect }, 'effect');
       });
-      // 奥義が1件も無いデータを読み込むと行が0件になり欄ごと消えて見えるため、
-      // 新規作成時と同様に空の行を1つ残す
-      if (document.querySelectorAll('.ougi-textarea[name^="ougi_name_"]').length === 0) addOugiRow();
     }
     // 忍法はテキスト入力中でも表に入れる(テキスト入力の欄は、この関数の最後に表から作り直す)
     if (data.ninpo) {
-      clearNinpoGridRows();
-      data.ninpo.filter(row => !isEmptyNinpoRow(row)).forEach(row => addNinpoRow(row, { skipResize: true }));
+      ninpoRows.clear();
+      data.ninpo.filter(row => !isEmptyNinpoRow(row)).forEach(row => ninpoRows.add(row, { skipResize: true }));
       resizeNinpoGridRows();
     }
     if (data.haikei) {
-      while (document.querySelectorAll('.haikei-textarea[name^="haikei_name_"]').length > 0) removeHaikeiRow();
-      data.haikei.filter(row => !isEmptyHaikeiRow(row)).forEach((hk, idx) => {
-        addHaikeiRow();
-        const i = idx + 1;
-        const q = (s) => document.querySelector(s);
-        q(`[name="haikei_name_${i}"]`).value = hk.name || '';
+      replaceRows(haikeiRows, data.haikei.filter(row => !isEmptyHaikeiRow(row)), (i, hk) => {
         // 以前の保存データは「短所」なので「弱点」に読み替える
-        q(`[name="haikei_merit_${i}"]`).value = hk.merit === '短所' ? '弱点' : (hk.merit || '長所');
-        q(`[name="haikei_cost_${i}"]`).value = hk.cost || '';
-        q(`[name="haikei_effect_${i}"]`).value = hk.effect || '';
-        q(`[name="haikei_ref_${i}"]`).value = hk.ref || '';
-        q(`[name="haikei_effect_${i}"]`).dispatchEvent(new Event('input'));
+        const merit = hk.merit === '短所' ? '弱点' : (hk.merit || '長所');
+        fillRow('haikei', i, { name: hk.name, merit, cost: hk.cost, effect: hk.effect, ref: hk.ref }, 'effect');
       });
-      // 背景が1件も無いデータを読み込むと行が0件になり欄ごと消えて見えるため、
-      // 新規作成時と同様に空の行を1つ残す
-      if (document.querySelectorAll('.haikei-textarea[name^="haikei_name_"]').length === 0) addHaikeiRow();
     }
     if (data.relations) {
-      while (document.querySelectorAll('.relation-textarea[name^="relation_name_"]').length > 0) removeRelationRow();
-      data.relations.filter(row => !isEmptyRelationRow(row)).forEach((rel, idx) => {
-        addRelationRow();
-        const j = idx + 1;
-        document.querySelector(`[name="relation_name_${j}"]`).value = rel.name || '';
-        if (document.getElementById(`relation_location_${j}`)) document.getElementById(`relation_location_${j}`).checked = rel.location || false;
-        if (document.getElementById(`relation_secret_${j}`)) document.getElementById(`relation_secret_${j}`).checked = rel.secret || false;
-        if (document.getElementById(`relation_ougi_${j}`)) document.getElementById(`relation_ougi_${j}`).checked = rel.ougi || false;
-        if (document.getElementById(`relation_emotion_sign_${j}`)) document.getElementById(`relation_emotion_sign_${j}`).checked = rel.emotion_sign || false;
-        document.querySelector(`[name="relation_emotion_${j}"]`).value = rel.emotion || '';
-        document.querySelector(`[name="relation_name_${j}"]`).dispatchEvent(new Event('input'));
+      replaceRows(relationRows, data.relations.filter(row => !isEmptyRelationRow(row)), (j, rel) => {
+        ['location', 'secret', 'ougi', 'emotion_sign'].forEach(field => {
+          document.getElementById(`relation_${field}_${j}`).checked = rel[field] || false;
+        });
+        fillRow('relation', j, { name: rel.name, emotion: rel.emotion }, 'name');
       });
-      // 関係が1件も無いデータを読み込むと行が0件になり欄ごと消えて見えるため、
-      // 新規作成時と同様に空の行を1つ残す
-      if (document.querySelectorAll('.relation-textarea[name^="relation_name_"]').length === 0) addRelationRow();
     }
     // 忍具の自由記述の行。前のキャラの行を残さないよう、データに無くても必ず作り直す。
     // 以前の「その他」欄に値があるデータは、その内容を1行目にする
-    clearNinguRows();
+    ninguRows.clear();
     const legacyNingu = legacyNinguOtherRow(data.inputs?.ningu_other);
     [...(legacyNingu ? [legacyNingu] : []), ...(Array.isArray(data.ningu) ? data.ningu : [])]
       .filter(row => !isEmptyNinguRow(row))
-      .forEach(row => addNinguRow(row));
+      .forEach(row => ninguRows.add(row));
     if (data.image) showLoadedImage(data.image);
     const revealPasswordInput = document.getElementById('reveal_password');
     if (revealPasswordInput) revealPasswordInput.value = data.revealPassword || '';
@@ -949,7 +724,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // ──────────────────────────────
   // 3b. 共有用の圧縮データ形式(キー名を持たない位置配列化・短縮キー化)
   // ──────────────────────────────
-  const NINPO_ORDER = ['name', 'type', 'skill', 'range', 'cost', 'effect', 'ref'];
   const OUGI_ORDER = ['name', 'skill', 'kaizou', 'effect'];
   const HAIKEI_ORDER = ['name', 'merit', 'cost', 'effect', 'ref'];
   const NINGU_ORDER = ['name', 'count'];
@@ -972,7 +746,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const compactifyForShare = (data) => {
     const compact = compactInputsAndChecks(data, INPUT_KEY_MAP);
     if (data.ougi && data.ougi.length) compact.og = rowsToArrays(data.ougi, OUGI_ORDER);
-    if (data.ninpo && data.ninpo.length) compact.np = rowsToArrays(data.ninpo, NINPO_ORDER);
+    if (data.ninpo && data.ninpo.length) compact.np = rowsToArrays(data.ninpo, NINPO_FIELDS);
     if (data.haikei && data.haikei.length) compact.hk = rowsToArrays(data.haikei, HAIKEI_ORDER);
     if (data.relations && data.relations.length) {
       compact.rl = data.relations.map(r => {
@@ -990,7 +764,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const expandFromShare = (compact = {}) => {
     const data = { ...expandInputsAndChecks(compact, INPUT_KEY_MAP_REV), ougi: [], ninpo: [], haikei: [], relations: [] };
     if (compact.og) data.ougi = arraysToRows(compact.og, OUGI_ORDER);
-    if (compact.np) data.ninpo = arraysToRows(compact.np, NINPO_ORDER);
+    if (compact.np) data.ninpo = arraysToRows(compact.np, NINPO_FIELDS);
     if (compact.hk) data.haikei = arraysToRows(compact.hk, HAIKEI_ORDER);
     if (compact.rl) {
       data.relations = compact.rl.map(([name, mask, emotion]) => ({
@@ -1013,27 +787,24 @@ document.addEventListener('DOMContentLoaded', () => {
     clearCharacterForm();
     if (imageInput) imageInput.value = '';
 
-    while (document.querySelectorAll('.ougi-textarea[name^="ougi_name_"]').length > 0) removeOugiRow();
-    addOugiRow();
+    ougiRows.clear();
+    ougiRows.add();
 
-    clearNinpoGridRows();
+    ninpoRows.clear();
     clearNinpoTextRows();
-    addNinpoRow({ name: '接近戦攻撃', type: '攻撃', range: '1', cost: '0', effect: '接近戦ダメージを1点与える。', ref: '基78' }, { skipResize: true });
-    addNinpoRow({}, { skipResize: true });
-    resizeNinpoGridRows();
+    addInitialNinpoRows();
     ninpoInputMode = 'grid';
     updateNinpoModeUI();
 
-    while (document.querySelectorAll('.haikei-textarea[name^="haikei_name_"]').length > 0) removeHaikeiRow();
-    addHaikeiRow();
+    haikeiRows.clear();
+    haikeiRows.add();
 
-    while (document.querySelectorAll('.relation-textarea[name^="relation_name_"]').length > 0) removeRelationRow();
-    addRelationRow();
+    relationRows.clear();
+    relationRows.add();
 
-    clearNinguRows();
+    ninguRows.clear();
 
-    currentCharacterId = null;
-    history.replaceState(null, '', window.location.pathname + window.location.search);
+    forgetCurrentCharacter();
     applyCharacterKindUI();
     syncTabTitle();
     refreshOwnerPasswordUI();
@@ -1060,7 +831,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (specialSkill) commands += `\n特記: ${specialSkill}\n`;
 
       commands += '\nーーー忍法ーーー\n';
-      collectNinpo({ includeDisabled: false }).forEach(np => {
+      const enabledNinpo = collectNinpo({ includeDisabled: false });
+      enabledNinpo.forEach(np => {
         const effectOneLine = np.effect.replace(/\r?\n/g, '');
         if (np.name) commands += `【${np.name}】(${np.type}/指定特技:${np.skill}/間合:${np.range}/コスト:${np.cost}/参照p:${np.ref})　効果:${effectOneLine}\n`;
       });
@@ -1070,7 +842,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const choiceLine = (names, label) => (names.length ? `choice[${names.join(',')}]  《${label}》\n` : '');
       const skillNames = getCheckedSkillsByColumn().map(cb => cb.value);
       // 忍法名は、改行と、choice の区切りに使う記号を除いた1行にする
-      const ninpoNames = collectNinpo({ includeDisabled: false })
+      const ninpoNames = enabledNinpo
         .map(np => np.name.replace(/\r?\n/g, '').replace(/[,\[\]]/g, '').trim())
         .filter(Boolean);
 
@@ -1082,37 +854,25 @@ ET　感情表
 WT　変調表
 GWT　戦国変調表`;
 
-      // 忍具の各欄(兵糧丸・神通丸・遁甲符・自由記述の行)の数字の合計
-      const ninguTotal = getNinguTotal();
-
       // シノビガミ用ステータス配列(エネミーは分野ごとの生命力を持たないので、生命力と忍具だけ)
-      const life = Number(getFieldValue('life_extra', '0'));
+      const status = (label, value, max = value) => ({ label, value, max });
+      const number = (key, fallback) => Number(getFieldValue(key, fallback));
+      // 忍具は、各欄(兵糧丸・神通丸・遁甲符・自由記述の行)の数字の合計
+      const ningu = status('忍具', getNinguTotal(), 6);
       const statusArr = getCharacterKind() === 'enemy' ? [
-        { label: '生命力', value: life, max: life },
-        { label: '忍具', value: ninguTotal, max: 6 }
+        status('生命力', number('life_extra', '0')),
+        ningu,
       ] : [
-        { label: '器術', value: Number(getFieldValue('kijutsu', '1')), max: Number(getFieldValue('kijutsu', '1')) },
-        { label: '体術', value: Number(getFieldValue('taijutsu', '1')), max: Number(getFieldValue('taijutsu', '1')) },
-        { label: '忍術', value: Number(getFieldValue('ninjutsu', '1')), max: Number(getFieldValue('ninjutsu', '1')) },
-        { label: '謀術', value: Number(getFieldValue('boujutsu', '1')), max: Number(getFieldValue('boujutsu', '1')) },
-        { label: '戦術', value: Number(getFieldValue('senjutsu', '1')), max: Number(getFieldValue('senjutsu', '1')) },
-        { label: '妖術', value: Number(getFieldValue('youjutsu', '1')), max: Number(getFieldValue('youjutsu', '1')) },
-        { label: '追加', value: Number(getFieldValue('life_extra', '0')), max: Number(getFieldValue('life_extra', '0')) },
-        { label: '忍具', value: ninguTotal, max: 6 }
+        ...[['器術', 'kijutsu'], ['体術', 'taijutsu'], ['忍術', 'ninjutsu'], ['謀術', 'boujutsu'], ['戦術', 'senjutsu'], ['妖術', 'youjutsu']]
+          .map(([label, key]) => status(label, number(key, '1'))),
+        status('追加', number('life_extra', '0')),
+        ningu,
       ];
 
-      const paramsArr = [
-        // { label: '功績点', value: String(getFieldValue('points', '0')) }
-      ];
-
-      const ccfoliaData = {
-        kind: 'character',
-        data: { name: ccfoliaName, initiative: 0, commands, status: statusArr, params: paramsArr, externalUrl: copyShareLink() || '' }
-      };
-
-      navigator.clipboard.writeText(JSON.stringify(ccfoliaData))
-        .then(() => showToast('ココフォリア用のキャラクターデータをクリップボードにコピーしました！\nそのままココフォリアの盤面で Ctrl+V してください。'))
-        .catch(err => { console.error('コピーに失敗しました', err); showToast('コピーに失敗しました。'); });
+      copyCcfoliaCharacter(
+        { name: ccfoliaName, initiative: 0, commands, status: statusArr, params: [] },
+        'ココフォリア用のキャラクターデータをクリップボードにコピーしました！\nそのままココフォリアの盤面で Ctrl+V してください。',
+      );
     });
   }
 
@@ -1157,21 +917,14 @@ GWT　戦国変調表`;
   const openRevealPasswordModal = () => {
     if (!revealPasswordModal) return;
     if (revealPasswordPromptInput) revealPasswordPromptInput.value = '';
-    revealPasswordModal.classList.add('is-open');
-    revealPasswordModal.setAttribute('aria-hidden', 'false');
+    setModalOpen(revealPasswordModal, true);
     if (revealPasswordPromptInput) revealPasswordPromptInput.focus();
   };
-  const closeRevealPasswordModal = () => {
-    if (!revealPasswordModal) return;
-    revealPasswordModal.classList.remove('is-open');
-    revealPasswordModal.setAttribute('aria-hidden', 'true');
-  };
+  const closeRevealPasswordModal = () => setModalOpen(revealPasswordModal, false);
 
   const trySubmitRevealPassword = () => {
-    const revealPasswordInput = document.getElementById('reveal_password');
-    const correctPassword = revealPasswordInput ? revealPasswordInput.value : '';
     const entered = revealPasswordPromptInput ? revealPasswordPromptInput.value : '';
-    if (entered !== correctPassword) {
+    if (entered !== getRevealPassword()) {
       showToast('パスワードが違います。');
       return;
     }
@@ -1193,19 +946,9 @@ GWT　戦国変調表`;
 
   if (copyRevealPasswordBtn) {
     copyRevealPasswordBtn.addEventListener('click', async () => {
-      const revealPasswordInput = document.getElementById('reveal_password');
-      const password = revealPasswordInput ? revealPasswordInput.value : '';
+      const password = getRevealPassword();
       if (!password) { showToast('パスワードが設定されていません。'); return; }
-      try {
-        if (!navigator.clipboard || !navigator.clipboard.writeText) {
-          throw new Error('Clipboard API is not available');
-        }
-        await navigator.clipboard.writeText(password);
-        showToast('パスワードをクリップボードにコピーしました！');
-      } catch (err) {
-        console.error('クリップボードへのコピーに失敗しました', err);
-        prompt('クリップボードへのコピーに失敗しました。以下のパスワードを手動でコピーしてください:', password);
-      }
+      await copyOrPrompt(password, 'パスワードをクリップボードにコピーしました！', 'パスワード');
     });
   }
 
@@ -1218,8 +961,7 @@ GWT　戦国変調表`;
         setRevealState(true);
         return;
       }
-      const revealPasswordInput = document.getElementById('reveal_password');
-      const password = revealPasswordInput ? revealPasswordInput.value : '';
+      const password = getRevealPassword();
       const unlocked = currentCharacterId && localStorage.getItem(`sinobigami_unlocked_${currentCharacterId}`) === '1';
       if (!password || isOwnerOfCurrentCharacter() || unlocked) {
         setRevealState(false);
@@ -1252,15 +994,15 @@ GWT　戦国変調表`;
     const mark = (on) => (on ? '■' : '□');
     const lifeLabel = CHARACTER_KINDS[getCharacterKind()].lifeLabel;
 
-    const ougiRows = collectOugi().filter(og => og.name)
+    const ougiCells = collectOugi().filter(og => og.name)
       .map(og => [og.name, og.skill, og.kaizou, og.effect]);
-    const ninpoRows = collectNinpo({ includeDisabled: false }).filter(np => np.name)
+    const ninpoCells = collectNinpo({ includeDisabled: false }).filter(np => np.name)
       .map(np => [np.name, np.type, np.skill, np.range, np.cost, np.effect, np.ref]);
-    const haikeiRows = collectHaikei().filter(hk => hk.name)
+    const haikeiCells = collectHaikei().filter(hk => hk.name)
       .map(hk => [hk.name, hk.merit, hk.cost, hk.effect, hk.ref]);
-    const relationRows = collectRelations().filter(r => r.name)
+    const relationCells = collectRelations().filter(r => r.name)
       .map(r => [r.name, mark(r.location), mark(r.secret), mark(r.ougi), `${r.emotion_sign ? '－' : '＋'}${r.emotion}`]);
-    const ninguRows = [
+    const ninguCells = [
       ['兵糧丸', v('ningu_hyorogan')],
       ['神通丸', v('ningu_jintsumaru')],
       ['遁甲符', v('ningu_tonkofu')],
@@ -1295,11 +1037,11 @@ GWT　戦国変調表`;
         // 隠している間の奥義・忍具は、中身があるかどうかに関係なく黒塗りにする
         pvSection('奥義', isHidden
           ? pvHiddenBlock('奥義')
-          : pvTable(['奥義名', '指定特技', '改造', 'エフェクト'], ougiRows, { effectColumns: [3] })),
-        pvSection('忍法', pvTable(['忍法名', 'タイプ', '指定特技', '間合い', 'コスト', '効果', '参照p'], ninpoRows, { effectColumns: [5] })),
-        pvSection('背景', pvTable(['背景名', '長所/弱点', '必要功績点', '効果', '参照p'], haikeiRows, { effectColumns: [3] })),
-        pvSection('関係', pvTable(['人物名', '居所', '秘密', '奥義', '感情'], relationRows)),
-        pvSection('忍具', isHidden ? pvHiddenBlock('忍具') : pvTable(['忍具', '個数'], ninguRows)),
+          : pvTable(['奥義名', '指定特技', '改造', 'エフェクト'], ougiCells, { effectColumns: [3] })),
+        pvSection('忍法', pvTable(['忍法名', 'タイプ', '指定特技', '間合い', 'コスト', '効果', '参照p'], ninpoCells, { effectColumns: [5] })),
+        pvSection('背景', pvTable(['背景名', '長所/弱点', '必要功績点', '効果', '参照p'], haikeiCells, { effectColumns: [3] })),
+        pvSection('関係', pvTable(['人物名', '居所', '秘密', '奥義', '感情'], relationCells)),
+        pvSection('忍具', isHidden ? pvHiddenBlock('忍具') : pvTable(['忍具', '個数'], ninguCells)),
       ],
     });
   };

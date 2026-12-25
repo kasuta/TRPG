@@ -1,0 +1,1250 @@
+/*
+ * シノビガミ・マギロギ キャラシで共通のスタイル。各 index.html で、ゲームごとの stylesheet.css より先に読み込む。
+ * ゲームごとの色(テーマの CSS 変数)と、そのゲームにしかない欄は stylesheet.css に書く。
+ * stylesheet.css が後に読み込まれるので、同じ詳細度の指定はゲーム側が勝つ。
+ */
+
+html {
+	font-size: 15px;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	min-height: 100vh;
+	color: var(--text);
+	font-family: "Zen Kaku Gothic New", "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+	transition: background 0.3s ease;
+	background:
+		repeating-linear-gradient(120deg, var(--texture-color) 0px, var(--texture-color) 1px, transparent 1px, transparent 3px),
+		radial-gradient(1200px 600px at 10% 10%, var(--accent-glow), transparent 60%),
+		radial-gradient(900px 500px at 90% 15%, var(--corner-glow), transparent 65%),
+		linear-gradient(160deg, var(--bg-top), var(--bg-bottom));
+}
+
+.theme-toggle-btn:hover {
+	background: var(--accent-hover);
+	color: #ffffff;
+}
+
+/* 見出しはトップページ(ツールまとめ)へのリンク。見た目は見出しのまま */
+.home-link {
+	color: inherit;
+	text-decoration: none;
+}
+
+.home-link:hover,
+.home-link:focus-visible {
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+	text-decoration-thickness: 2px;
+}
+
+.top-content {
+	max-width: 980px;
+	margin: 0 auto 80px;
+	padding: 0 20px;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 32px;
+	align-items: start;
+}
+
+.bottom-content {
+	max-width: 980px;
+	margin: 0 auto 80px;
+	padding: 0 20px;
+}
+
+.input-left-stack {
+	display: grid;
+	gap: 24px;
+}
+
+.input-right {
+	display: flex;
+	flex-direction: column;
+	gap: 24px;
+}
+
+.stack-form {
+	display: grid;
+	gap: 16px;
+}
+
+.stack-form .form-row {
+	grid-template-columns: 1fr;
+	align-items: start;
+}
+
+.stack-form .form-row.inline-label {
+	grid-template-columns: minmax(90px, 0.3fr) 1fr;
+	column-gap: 6px;
+	align-items: center;
+}
+
+.stack-form .form-row.inline-label input[type="text"] {
+	width: 100%;
+}
+
+.skill-grid-wrap {
+	overflow-x: auto;
+}
+
+.skill-head-gap, .skill-num-head {
+	background: var(--ink);
+}
+
+/* 分野の隙間（クリックで塗りつぶし） */
+.gap-check {
+	display: none;
+}
+
+.gap-col {
+	background: var(--surface-alt);
+	cursor: pointer;
+	transition: background 0.2s ease;
+	margin: 0;
+	position: relative;
+	z-index: 2;
+}
+
+.gap-col:hover {
+	background: var(--border);
+}
+
+.gap-check:checked + .gap-col {
+	background: var(--selected-bg);
+}
+
+.skill-grid input[type="text"] {
+	width: 100%;
+	min-width: 0;
+	padding: 8px 10px;
+	border: none;
+	border-radius: 0;
+	background-color: var(--surface);
+	margin: 0;
+	font-size: 0.95rem;
+}
+
+/* 特技のマス */
+.skill-check {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.skill-label {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--surface);
+	padding: 8px 4px;
+	margin: 0;
+	cursor: pointer;
+	font-size: 0.95rem;
+	transition: background 0.2s ease, color 0.2s ease;
+}
+
+.skill-label:hover {
+	background: var(--surface-alt);
+}
+
+.skill-check:checked + .skill-label {
+	background: var(--selected-bg);
+	color: var(--selected-color);
+	font-weight: bold;
+}
+
+.skill-check:focus-visible + .skill-label {
+	outline: none;
+	position: relative;
+	z-index: 1;
+	box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.3);
+}
+
+.stack-form label {
+	margin-bottom: 6px;
+}
+
+.input-right .form-row {
+	grid-template-columns: 1fr;
+	align-items: stretch;
+	flex: 1;
+}
+
+.form-row {
+	display: grid;
+	grid-template-columns: minmax(140px, 0.45fr) 1fr;
+	gap: 12px 16px;
+	align-items: center;
+}
+
+.form-row.single-field {
+	grid-template-columns: 1fr;
+}
+
+.info-row {
+	display: contents;
+}
+
+.info-grid input[type="text"] {
+	width: 100%;
+	min-width: 0;
+	margin: 0;
+	padding: 6px 10px;
+	border: none;
+	border-radius: 0;
+	background: var(--surface);
+	font-size: 0.95rem;
+}
+
+.info-grid select {
+	width: 100%;
+	min-width: 0;
+	margin: 0;
+	padding: 6px 40px 6px 10px;
+	border: none;
+	border-radius: 0;
+	background-color: var(--surface);
+	font-size: 0.9rem;
+}
+
+/* タグ: 付けたタグのチップと、追加の入力欄 */
+.info-grid .tag-editor {
+	grid-column: 2 / 5;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	padding: 4px 8px;
+	background: var(--surface);
+}
+
+.tag-chips { display: contents; }
+
+.tag-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	max-width: 100%;
+	padding: 1px 2px 1px 8px;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	background: var(--surface-alt);
+	font-size: 0.8rem;
+	overflow-wrap: anywhere;
+}
+
+.tag-chip-remove {
+	border: none;
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+	padding: 0 4px;
+	font-size: 0.9rem;
+	line-height: 1;
+}
+
+.tag-chip-remove:hover { color: var(--accent); }
+
+label {
+	font-weight: 600;
+	color: var(--muted);
+}
+
+input,
+select,
+textarea {
+	width: 100%;
+	min-width: 0;
+	padding: 10px 12px;
+	border-radius: 10px;
+	border: 1px solid var(--border);
+	background: var(--surface);
+	color: var(--text);
+	font-size: 1rem;
+	transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+input[type="text"] {
+	width: 24ch;
+}
+
+select {
+	width: 24ch;
+}
+
+.inline-fields input[type="text"] {
+	width: 8ch;
+}
+
+input[type="file"] {
+	padding: 8px 10px;
+	background: var(--surface-alt);
+}
+
+.inline-fields {
+	display: grid;
+	grid-template-columns: auto auto auto 1fr;
+	align-items: center;
+	gap: 8px;
+}
+
+.form-row input[type="text"]:hover,
+.form-row select:hover,
+.form-row textarea:hover {
+	border-color: var(--accent-hover);
+}
+
+textarea {
+	min-height: 220px;
+	width: 100%;
+	flex: 1;
+	resize: vertical;
+	line-height: 1.6;
+}
+
+.true-form textarea {
+	min-height: 140px;
+}
+
+.image-preview-area {
+	margin-top: 12px;
+	padding: 12px;
+	border-radius: 12px;
+	border: 1px dashed var(--border);
+	background: var(--surface-alt);
+	text-align: center;
+}
+
+.image-preview-empty {
+	margin: 0;
+	color: var(--muted);
+	font-size: 0.95rem;
+}
+
+.image-preview.is-visible {
+	display: block;
+}
+
+/* ▼ 忍法のスタイル ▼ */
+.spell-grid-wrap {
+	overflow-x: auto;
+	margin-bottom: 24px;
+}
+
+/* チェックボックス */
+.box-container {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	background: var(--surface);
+	padding: 0 8px;
+	margin: 0;
+}
+
+.box-check {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.box-label {
+	display: inline-block;
+	width: 16px;
+	height: 16px;
+	border: 1px solid var(--muted);
+	background-color: var(--surface);
+	cursor: pointer;
+	transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.box-label:hover {
+	border-color: var(--ink);
+	background-color: var(--surface-alt);
+}
+
+.box-check:checked + .box-label {
+	background-color: var(--ink);
+	border-color: var(--ink);
+}
+
+.box-check:focus-visible + .box-label {
+	outline: none;
+	box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.3);
+}
+
+.relation-head {
+	background: var(--ink);
+	color: #ffffff;
+	padding: 10px 8px;
+	font-weight: 700;
+	text-align: center;
+	font-size: 0.95rem;
+	white-space: nowrap;
+}
+
+.relation-textarea {
+	width: 100%;
+	border: none;
+	border-radius: 0;
+	resize: none;
+	margin: 0;
+	padding: 10px 8px;
+	font-family: inherit;
+	font-size: 0.95rem;
+	line-height: 1.5;
+	min-height: 0;
+	outline: none;
+	background: var(--surface);
+	overflow: hidden;
+}
+
+.relation-textarea:focus {
+	background-color: var(--surface);
+}
+
+.relation-checkbox-cell {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background-color: var(--surface);
+}
+
+/* ヘルプツールチップ */
+.help-tooltip {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	margin-left: 4px;
+}
+
+.help-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	background: var(--surface-alt);
+	color: var(--text);
+	font-size: 0.85rem;
+	font-weight: 700;
+	cursor: help;
+	line-height: 1;
+}
+
+.help-tooltip:hover .help-tooltip-text,
+.help-tooltip:focus-within .help-tooltip-text {
+	visibility: visible;
+	opacity: 1;
+}
+
+/* 下に開くツールチップ(パネルの上端に近く、上に出すと見切れる場所用)。長い説明は折り返す */
+.help-tooltip-below .help-tooltip-text {
+	bottom: auto;
+	top: calc(100% + 8px);
+	left: 0;
+	transform: none;
+	width: 24em;
+	max-width: 80vw;
+	white-space: normal;
+}
+
+.btn svg {
+	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+}
+
+/* ボタングループ横並び */
+.button-bar {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 900;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	justify-content: center;
+	align-items: center;
+	padding: 8px 12px;
+	margin: 0;
+	background: var(--panel);
+	border-top: 1px solid var(--border);
+	box-shadow: 0 -6px 20px var(--panel-shadow);
+}
+
+.button-group {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.button-bar .btn,
+.button-bar .theme-toggle-btn {
+	flex-direction: column;
+	justify-content: center;
+	gap: 3px;
+	width: 86px;
+	height: 58px;
+	padding: 6px 4px;
+	border-radius: 10px;
+	font-size: 0.66rem;
+	line-height: 1.15;
+	white-space: normal;
+	text-align: center;
+	flex-shrink: 0;
+}
+
+.button-bar .btn svg,
+.button-bar .theme-toggle-btn svg {
+	width: 18px;
+	height: 18px;
+}
+
+/* サイトタイトルをPC表示モードでは左上寄せにして、コンテンツ幅の左端に揃える */
+[data-layout="pc"] h1 {
+	margin: 24px auto 16px;
+	max-width: min(1600px, 96vw);
+	text-align: left;
+}
+
+[data-layout="pc"] .sheet-columns {
+	display: grid;
+	grid-template-columns: minmax(370px, 450px) 1fr;
+	grid-template-areas: "leftAll centerAll";
+	column-gap: 24px;
+	max-width: min(1600px, 96vw);
+	margin: 0 auto 80px;
+	padding: 0 20px;
+	align-items: start;
+}
+
+/* 左列（立ち絵/基本情報/設定/生命力）は .top-content 自身を専用のサブグリッドにして、
+   中央列の行の高さに引きずられず1つの塊として詰めて並べる。
+   設定と生命力は通常表示と順序を入れ替え、生命力を一番下に配置する */
+[data-layout="pc"] .top-content {
+	grid-area: leftAll;
+	display: grid;
+	grid-template-columns: 1fr;
+	grid-template-areas:
+		"leftA"
+		"leftB"
+		"leftC"
+		"leftD";
+	row-gap: 0;
+	max-width: none;
+	margin: 0;
+	padding: 0;
+	align-items: start;
+}
+
+[data-layout="pc"] .input-right-group { grid-area: leftC; }
+
+[data-layout="pc"] .skill-form .skill-grid-wrap { width: 100%; max-width: 874px; margin: 0 auto; }
+
+@media (max-width: 720px) {
+	.top-content {
+		grid-template-columns: 1fr;
+	}
+
+	.form-row {
+		grid-template-columns: 1fr;
+		align-items: start;
+	}
+
+	label {
+		margin-bottom: 4px;
+	}
+
+	.inline-fields {
+		grid-template-columns: auto 1fr;
+		grid-auto-rows: auto;
+	}
+
+	.inline-fields .inline-text:nth-of-type(2) {
+		grid-column: 1 / 2;
+	}
+
+	.form-row > label {
+		text-align: left;
+	}
+}
+
+/* キャラシ画像(「キャラシ画像をコピー」)の見た目は ../common/sheet-preview.css */
+
+@keyframes fade-up {
+	from {
+		opacity: 0;
+		transform: translateY(16px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.history-toggle-btn.is-open svg {
+	transform: rotate(0deg);
+}
+
+.history-panel {
+	position: fixed;
+	top: 0;
+	right: 0;
+	width: 300px;
+	max-width: 85vw;
+	height: 100vh;
+	/* スマホではアドレスバーの分だけ 100vh より狭いので、下端のアカウント欄が隠れないよう見えている高さに合わせる */
+	height: 100dvh;
+	background: var(--panel);
+	border-left: 1px solid var(--border);
+	box-shadow: -8px 0 24px var(--panel-shadow);
+	z-index: 940;
+	transform: translateX(100%);
+	transition: transform 0.25s ease;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	/* パネルの上でのスクロールを、後ろのキャラシに伝えない */
+	overscroll-behavior: contain;
+}
+
+.history-panel.is-open { transform: translateX(0); }
+
+/* アカウント欄(ログイン・新規登録・ログアウト)。パネルの下端に置き、一覧が長くても常に見える */
+.history-panel-account {
+	border-top: 1px solid var(--border);
+	padding-bottom: env(safe-area-inset-bottom);
+}
+
+.history-panel-account-title {
+	margin: 0;
+	padding: 10px 16px 0;
+	font-size: 0.85rem;
+	color: var(--muted);
+}
+
+.history-list {
+	flex: 1;
+	overflow-y: auto;
+	/* 一覧の端までスクロールしたあと、さらに回しても後ろのキャラシが動かないようにする */
+	overscroll-behavior: contain;
+	padding: 8px;
+	/* 一番下のキャラも一覧の中ほどまで上げて見られるよう、下に余白を取る(一覧はパネルの高さの半分ほど) */
+	padding-bottom: 30vh;
+	padding-bottom: 30dvh;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.history-item {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--surface);
+	cursor: pointer;
+	transition: background 0.15s;
+}
+
+.history-item:hover { background: var(--surface-alt); }
+
+/* 名前のリンクを行全体に広げる(右クリックの「新しいタブで開く」を行のどこでも使えるように)。削除ボタンはその上に出す */
+.history-item { position: relative; }
+
+.history-item-link { color: inherit; text-decoration: none; cursor: inherit; }
+
+.history-item-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+
+.history-item-link:focus-visible { outline: none; }
+
+.history-item:has(.history-item-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.history-item-delete { position: relative; z-index: 1; }
+
+/* ドラッグで並べ替えられる行(ログイン中の一覧・PCのみ。キャラ行とフォルダ行) */
+.history-item.is-draggable,
+.history-folder.is-draggable { position: relative; cursor: grab; }
+
+.history-item.is-dragging,
+.history-folder.is-dragging { opacity: 0.4; }
+
+.history-item.drop-before::before,
+.history-item.drop-after::after,
+.history-folder.drop-before::before,
+.history-folder.drop-after::after,
+.history-list.drop-at-end::after {
+	content: '';
+	position: absolute;
+	left: 4px;
+	right: 4px;
+	height: 3px;
+	border-radius: 2px;
+	background: var(--accent);
+	pointer-events: none;
+}
+
+.history-item.drop-before::before,
+.history-folder.drop-before::before { top: -5px; }
+
+.history-item.drop-after::after,
+.history-folder.drop-after::after { bottom: -5px; }
+
+/* 一覧の末尾に置くときの線(フレックスの最後の要素として出す) */
+.history-list.drop-at-end::after { position: static; flex-shrink: 0; margin: 0 4px; }
+
+/* フォルダの中へ入れる先 */
+.history-folder.drop-into { outline: 2px solid var(--accent); outline-offset: -1px; background: var(--surface); }
+
+/* マイキャラ一覧のフォルダ */
+.history-folder {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 10px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--surface-alt);
+	cursor: pointer;
+	font-weight: 700;
+	transition: background 0.15s;
+}
+
+.history-folder:hover { background: var(--surface); }
+
+.history-folder:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.history-folder-caret,
+.history-folder-icon { flex-shrink: 0; display: flex; }
+
+.history-folder.is-open .history-folder-caret svg { transform: rotate(90deg); }
+
+.history-folder-icon svg path { fill: var(--folder-fill); stroke: var(--folder-stroke); stroke-width: 1.6; }
+
+.history-folder.kind-sinobigami { --folder-fill: #f39a3c; --folder-stroke: #b35d12; }
+
+.history-folder.kind-magirogi { --folder-fill: #4f8fd6; --folder-stroke: #245f9e; }
+
+.history-folder.kind-general { --folder-fill: #3a3330; --folder-stroke: #1c1715; }
+
+[data-theme="dark-full"] .history-folder.kind-general { --folder-stroke: #c9bcaf; }
+
+.history-folder-name {
+	flex: 1;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.history-folder-count {
+	flex-shrink: 0;
+	min-width: 1.6em;
+	padding: 0 6px;
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--muted);
+	font-size: 0.72rem;
+	text-align: center;
+}
+
+.history-folder-children {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-left: 12px;
+	padding-left: 8px;
+	border-left: 2px solid var(--border);
+}
+
+.history-folder-add-sub,
+.history-folder-rename,
+.history-folder-delete {
+	flex-shrink: 0;
+	border: none;
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+	padding: 4px;
+	display: flex;
+}
+
+.history-folder-add-sub:hover,
+.history-folder-rename:hover,
+.history-folder-delete:hover { color: var(--accent); }
+
+.history-folder-add-sub[aria-disabled="true"],
+.history-folder-delete[aria-disabled="true"] { opacity: 0.35; cursor: not-allowed; }
+
+.history-folder-add-sub[aria-disabled="true"]:hover,
+.history-folder-delete[aria-disabled="true"]:hover { color: var(--muted); }
+
+.history-folder.is-editing { cursor: default; }
+
+/* 編集中は、名前と種別の入力の幅を空けるため数を出さない */
+.history-folder.is-editing .history-folder-count { display: none; }
+
+.history-folder-input {
+	flex: 1;
+	min-width: 0;
+	padding: 3px 6px;
+	border: 1px solid var(--accent);
+	border-radius: 4px;
+	font: inherit;
+	font-weight: 400;
+	background: var(--surface);
+	color: inherit;
+}
+
+.history-folder-empty {
+	margin: 2px 0;
+	font-size: 0.75rem;
+	color: var(--muted);
+}
+
+/* フォルダの種別の選択(作成・変更中)。全体の select の幅・矢印の装飾は使わない */
+.history-folder-kind {
+	flex-shrink: 0;
+	width: auto;
+	appearance: auto;
+	background-image: none;
+	padding: 2px 4px;
+	border: 1px solid var(--accent);
+	border-radius: 4px;
+	font: inherit;
+	font-size: 0.8rem;
+	font-weight: 400;
+	background: var(--surface);
+	color: inherit;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.history-folder:not(:hover):not(:focus-within) .history-folder-add-sub,
+	.history-folder:not(:hover):not(:focus-within) .history-folder-rename,
+	.history-folder:not(:hover):not(:focus-within) .history-folder-delete { display: none; }
+}
+
+/* サブフォルダ(2段目)の行は少し小さくする */
+.history-folder[data-depth="2"] { padding: 6px 10px; font-size: 0.95em; }
+
+.history-item-info { flex: 1; min-width: 0; }
+
+/* 一覧の行の立ち絵のサムネイル(48×48の正方形。上寄せで切り抜いて枠いっぱいに出す。無いときは人形のアイコン) */
+.history-item.has-thumb { padding-top: 6px; padding-bottom: 6px; }
+
+.history-item-thumb {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 48px;
+	height: 48px;
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	background: var(--surface-alt);
+	overflow: hidden;
+}
+
+.history-item-thumb img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: top center;
+}
+
+/* サムネイルのある行の右側: 1行目にゲームのバッジとタグ(1行に収まる分だけ)、2行目に名前 */
+.history-item-meta {
+	display: flex;
+	align-items: center;
+	gap: 3px;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.history-item-meta .history-item-game-badge,
+.history-item-meta .history-item-kind-badge { flex-shrink: 0; margin-right: 0; }
+
+.history-item-meta .history-item-tag { flex-shrink: 0; }
+
+.history-item.has-thumb .history-item-name { margin-top: 3px; }
+
+.history-item-thumb.is-empty svg { width: 22px; height: 22px; color: var(--muted); opacity: 0.6; }
+
+.history-item-name {
+	font-weight: 700;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.history-item-date {
+	font-size: 0.72rem;
+	color: var(--muted);
+}
+
+.history-item-delete {
+	flex-shrink: 0;
+	border: none;
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+	font-size: 0.9rem;
+	padding: 4px 6px;
+}
+
+.history-item-delete:hover { color: var(--accent); }
+
+.history-empty {
+	color: var(--muted);
+	font-size: 0.85rem;
+	text-align: center;
+	padding: 24px 8px;
+}
+
+.auth-section {
+	padding: 8px 16px 12px;
+}
+
+/* 新規作成ボタン(一覧の下、アカウント欄のすぐ上) */
+.history-panel-actions {
+	padding: 12px 16px;
+	border-top: 1px solid var(--border);
+}
+
+.history-panel-actions .btn {
+	width: 100%;
+}
+
+.auth-tabs {
+	display: flex;
+	gap: 4px;
+	margin-bottom: 10px;
+	border-bottom: 1px solid var(--border);
+}
+
+.auth-tab {
+	flex: 1;
+	padding: 8px 0;
+	border: none;
+	border-bottom: 2px solid transparent;
+	background: transparent;
+	color: var(--muted);
+	font-size: 0.85rem;
+	font-weight: 700;
+	cursor: pointer;
+	border-radius: 0;
+}
+
+.auth-tab.is-active {
+	color: var(--accent-strong);
+	border-bottom-color: var(--accent);
+}
+
+.auth-form {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.auth-form input {
+	/* ユーザー名(type="text")だけ全体の input[type="text"] の幅(24ch)で細くならないよう、パスワードと揃える */
+	width: 100%;
+	font-size: 0.9rem;
+	padding: 8px 10px;
+}
+
+.auth-form .btn {
+	padding: 8px 0;
+	font-size: 0.85rem;
+}
+
+.auth-error {
+	color: #c0392b;
+	font-size: 0.78rem;
+	margin: 0;
+	min-height: 1em;
+}
+
+.auth-user-info {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+}
+
+.auth-user-info span {
+	font-weight: 700;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.history-panel-sub-head {
+	padding: 14px 16px 4px;
+}
+
+.history-panel-sub-head h3 {
+	margin: 0;
+	font-size: 0.85rem;
+	color: var(--muted);
+}
+
+.history-list-title-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.history-new-folder-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 8px;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--surface);
+	color: var(--muted);
+	font-size: 0.75rem;
+	cursor: pointer;
+}
+
+.history-new-folder-btn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+
+.history-new-folder-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.game-filter-tabs {
+	display: flex;
+	gap: 4px;
+	margin-top: 8px;
+}
+
+.game-filter-tab {
+	flex: 1;
+	padding: 4px 0;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: transparent;
+	color: var(--muted);
+	font-size: 0.72rem;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.game-filter-tab.is-active {
+	background: var(--accent);
+	color: #fff;
+	border-color: var(--accent);
+}
+
+/* マイキャラ一覧の検索(名前・ふりがな、区分、タグ) */
+.list-search {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: 8px;
+}
+
+/* 名前の欄は1行を使い、区分の選択とクリアは次の行に並べる(パネルが狭いため) */
+.list-search-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	align-items: center;
+}
+
+.list-search-row input[type="search"] {
+	flex: 1 1 100%;
+	width: auto;
+	min-width: 0;
+	padding: 5px 8px;
+	border-radius: 6px;
+	font-size: 0.85rem;
+}
+
+.list-search-row select[hidden],
+.list-search-tags[hidden] { display: none; }
+
+.list-search-clear {
+	flex-shrink: 0;
+	margin-left: auto;
+	padding: 4px 8px;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: transparent;
+	color: var(--muted);
+	font-size: 0.72rem;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.list-search-clear:disabled { opacity: 0.4; cursor: default; }
+
+.list-search-tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.list-search-tag {
+	max-width: 100%;
+	padding: 1px 8px;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--muted);
+	font-size: 0.72rem;
+	cursor: pointer;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.list-search-tag.is-active {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: #fff;
+}
+
+.history-item-game-badge {
+	display: inline-block;
+	font-size: 0.68rem;
+	font-weight: 700;
+	padding: 1px 6px;
+	border-radius: 8px;
+	margin-right: 6px;
+	color: #fff;
+	vertical-align: middle;
+}
+
+.history-item-game-badge.badge-sinobigami { background: #8c4433; }
+
+.history-item-game-badge.badge-magirogi { background: #2f5d62; }
+
+/* 一覧の行のタグ */
+.history-item-tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 3px;
+	margin-top: 2px;
+}
+
+.history-item-tag {
+	max-width: 100%;
+	padding: 0 6px;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	background: var(--surface-alt);
+	color: var(--muted);
+	font-size: 0.68rem;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* シノビガミの区分(エネミー)。どのテーマでも読めるよう、文字色の枠線だけにする */
+.history-item-kind-badge {
+	display: inline-block;
+	font-size: 0.68rem;
+	font-weight: 700;
+	padding: 0 5px;
+	border: 1px solid currentColor;
+	border-radius: 8px;
+	margin-right: 6px;
+	vertical-align: middle;
+}
+
+.modal-overlay {
+	position: fixed;
+	inset: 0;
+	background: rgba(0, 0, 0, 0.45);
+	z-index: 980;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	padding: 20px;
+}
+
+.modal-overlay.is-open { display: flex; }
+
+.modal-box {
+	background: var(--panel);
+	border-radius: 14px;
+	padding: 24px;
+	max-width: 360px;
+	width: 100%;
+	box-shadow: 0 20px 50px var(--panel-shadow);
+	text-align: center;
+}
+
+.modal-box h3 {
+	margin: 0 0 16px;
+	font-size: 1rem;
+	color: var(--accent-strong);
+}
+
+.modal-actions .btn { flex: 1; }
+
+.modal-actions .btn-sinobigami:hover {
+	background: #6f3527;
+	border-color: #6f3527;
+}
+
+.modal-actions .btn-magirogi:hover {
+	background: #24484c;
+	border-color: #24484c;
+}
+
+/* --- トースト通知 --- */
+.toast-container {
+	position: fixed;
+	left: 50%;
+	bottom: 100px;
+	transform: translateX(-50%);
+	z-index: 9999;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	align-items: center;
+	pointer-events: none;
+}
+
+.toast {
+	background: var(--panel);
+	color: var(--text);
+	border: 1px solid var(--border);
+	box-shadow: 0 8px 24px var(--panel-shadow);
+	border-radius: 8px;
+	padding: 10px 18px;
+	font-size: 0.9rem;
+	max-width: min(90vw, 420px);
+	text-align: center;
+	white-space: pre-line;
+	opacity: 0;
+	transform: translateY(8px);
+	transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.toast.is-visible {
+	opacity: 1;
+	transform: translateY(0);
+}

@@ -235,7 +235,7 @@
     .skill-table-wrap { overflow-x: auto; }
     .skill-table { border-collapse: collapse; width: 100%; min-width: 620px; table-layout: fixed; font-size: 0.8rem; }
     .skill-table th, .skill-table td { border: 1px solid var(--border); text-align: center; }
-    /* 見出しとギャップの色は、キャラシの特技表(sinobigami/stylesheet.css の .skill-head / .gap-col)に合わせる */
+    /* 見出しとギャップの色は、キャラシの特技表(sinobigami/stylesheet.css の .skill-head と、common/sheet-common.css の .gap-col)に合わせる */
     .skill-table .num-col { width: 30px; background: var(--surface-alt); color: var(--muted); font-weight: 700; }
     .skill-table thead .num-col { background: var(--skill-head-bg); }
     .skill-table .gap-col { width: 12px; background: var(--surface-alt); border-top: none; border-bottom: none; }
@@ -512,6 +512,9 @@ SKILL_TABLE.forEach((row, ri) => {
   });
 });
 
+/** 特技名 → 特技ID */
+const SKILL_NAME_TO_ID = Object.fromEntries(Object.entries(SKILL_ID_MAP).map(([id, name]) => [name, id]));
+
 // 分野の間のギャップ(器術|体術 〜 戦術|妖術 の5つ。器術と妖術の間には無い)
 const GAP_IDS = ['gap1', 'gap2', 'gap3', 'gap4', 'gap5'];
 
@@ -635,6 +638,13 @@ function saveState() {
     localStorage.setItem(STATE_KEY, JSON.stringify(state));
   } catch {}
 }
+
+// セッションのキャラクターの色(dataviz の categorical パレットの固定順。値はテーマごとに CSS の --char-0〜7)。
+// 色は名前ごとに番号(slot)で固定し、ほかの名前を消しても変わらない。色の数(8)が登録できる名前の上限。
+const MAX_NAMES = 8;
+const charColor = (slot) => `var(--char-${slot})`;
+
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`).replaceAll('-', '').slice(0, 12);
 
 // ==========================================
 // キャラクターデータの変換
@@ -1044,16 +1054,6 @@ function renderMode() {
   });
 }
 
-// セッションのキャラクターの色(dataviz の categorical パレットの固定順。値はテーマごとに CSS の --char-0〜7)。
-// 色は名前ごとに番号(slot)で固定し、ほかの名前を消しても変わらない。色の数(8)が登録できる名前の上限。
-const MAX_NAMES = 8;
-const charColor = (slot) => `var(--char-${slot})`;
-
-const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`).replaceAll('-', '').slice(0, 12);
-
-/** 特技名 → 特技ID */
-const SKILL_NAME_TO_ID = Object.fromEntries(Object.entries(SKILL_ID_MAP).map(([id, name]) => [name, id]));
-
 function renderSession() {
   // キャラクター名
   document.getElementById('name_list').innerHTML = state.names.map(n => `
@@ -1270,20 +1270,28 @@ window.addEventListener('storage', (e) => {
   if (e.key === AUTH_TOKEN_KEY || e.key === null) renderMyCharacterOptions();
 });
 
-myCharSelect.addEventListener('change', async () => {
-  const id = myCharSelect.value;
-  if (!id) return;
-  myCharSelect.disabled = true;
+/**
+ * サーバーのキャラを読み込んで一覧に加える。読み込んでいる間は control(押した欄やボタン)を無効にする。
+ * 読み込めたら true(失敗は理由を表示する)
+ */
+async function loadServerCharacter(id, control) {
+  control.disabled = true;
   showLoadMessage('読み込み中…');
   try {
     const character = await fetchCharacterById(id);
     addCharacter({ ...character, sourceId: id }, `「${character.name}」を読み込みました。`);
+    return true;
   } catch (err) {
     console.error(err);
     showLoadMessage(err instanceof LoadError ? err.message : 'キャラクターを読み込めませんでした。', true);
+    return false;
   } finally {
-    myCharSelect.disabled = false;
+    control.disabled = false;
   }
+}
+
+myCharSelect.addEventListener('change', () => {
+  if (myCharSelect.value) loadServerCharacter(myCharSelect.value, myCharSelect);
 });
 
 // 共有リンク / ID
@@ -1301,18 +1309,7 @@ shareForm.addEventListener('submit', async (e) => {
     showLoadMessage('マギロギのキャラクターは、このツールでは読み込めません。', true);
     return;
   }
-  shareLoadBtn.disabled = true;
-  showLoadMessage('読み込み中…');
-  try {
-    const character = await fetchCharacterById(ref.id);
-    addCharacter({ ...character, sourceId: ref.id }, `「${character.name}」を読み込みました。`);
-    shareInput.value = '';
-  } catch (err) {
-    console.error(err);
-    showLoadMessage(err instanceof LoadError ? err.message : 'キャラクターを読み込めませんでした。', true);
-  } finally {
-    shareLoadBtn.disabled = false;
-  }
+  if (await loadServerCharacter(ref.id, shareLoadBtn)) shareInput.value = '';
 });
 
 // 魔界工学(選んでいるキャラに対して)
