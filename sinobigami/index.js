@@ -723,7 +723,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <textarea name="haikei_name_${n}" class="haikei-textarea" rows="1" data-row="h${n}"></textarea>
       <select name="haikei_merit_${n}">
         <option value="長所">長所</option>
-        <option value="短所">短所</option>
+        <option value="弱点">弱点</option>
       </select>
       <input type="text" name="haikei_cost_${n}" />
       <textarea name="haikei_effect_${n}" class="haikei-textarea" rows="1" data-row="h${n}"></textarea>
@@ -902,7 +902,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const i = idx + 1;
         const q = (s) => document.querySelector(s);
         q(`[name="haikei_name_${i}"]`).value = hk.name || '';
-        q(`[name="haikei_merit_${i}"]`).value = hk.merit || '長所';
+        // 以前の保存データは「短所」なので「弱点」に読み替える
+        q(`[name="haikei_merit_${i}"]`).value = hk.merit === '短所' ? '弱点' : (hk.merit || '長所');
         q(`[name="haikei_cost_${i}"]`).value = hk.cost || '';
         q(`[name="haikei_effect_${i}"]`).value = hk.effect || '';
         q(`[name="haikei_ref_${i}"]`).value = hk.ref || '';
@@ -1296,7 +1297,7 @@ GWT　戦国変調表`;
           ? pvHiddenBlock('奥義')
           : pvTable(['奥義名', '指定特技', '改造', 'エフェクト'], ougiRows, { effectColumns: [3] })),
         pvSection('忍法', pvTable(['忍法名', 'タイプ', '指定特技', '間合い', 'コスト', '効果', '参照p'], ninpoRows, { effectColumns: [5] })),
-        pvSection('背景', pvTable(['背景名', '長所/短所', '必要功績点', '効果', '参照p'], haikeiRows, { effectColumns: [3] })),
+        pvSection('背景', pvTable(['背景名', '長所/弱点', '必要功績点', '効果', '参照p'], haikeiRows, { effectColumns: [3] })),
         pvSection('関係', pvTable(['人物名', '居所', '秘密', '奥義', '感情'], relationRows)),
         pvSection('忍具', isHidden ? pvHiddenBlock('忍具') : pvTable(['忍具', '個数'], ninguRows)),
       ],
