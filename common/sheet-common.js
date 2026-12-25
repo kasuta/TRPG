@@ -2065,13 +2065,20 @@ const pvSkillTable = () => {
     rows.get(row)[Number(m[2]) - 1] = cb;
   });
 
-  const cols = areas.map((_, i) => `<col class="pv-skill-col-area">${i < lastArea ? '<col class="pv-skill-col-gap">' : ''}`).join('');
-  const head = areas.map((area, i) =>
-    `<th>${escapeHTML(area)}</th>${i < lastArea ? `<th class="pv-gap-head${gapClass(i)}"></th>` : ''}`).join('');
+  // 左端のギャップ(gap0)と分野の疵(kizu_c1〜)は、その欄がある表(マギロギ)だけに出る
+  const hasLeftGap = !!document.getElementById('gap0');
+  const leftClass = gapClass(-1);
+  const kizuMark = (index) => (document.getElementById(`kizu_c${index + 1}`)?.checked ? '<span class="pv-kizu">✕</span>' : '');
+
+  const cols = (hasLeftGap ? '<col class="pv-skill-col-gap">' : '')
+    + areas.map((_, i) => `<col class="pv-skill-col-area">${i < lastArea ? '<col class="pv-skill-col-gap">' : ''}`).join('');
+  const head = (hasLeftGap ? `<th class="pv-gap-head${leftClass}"></th>` : '') + areas.map((area, i) =>
+    `<th>${kizuMark(i)}${escapeHTML(area)}</th>${i < lastArea ? `<th class="pv-gap-head${gapClass(i)}"></th>` : ''}`).join('');
   const body = [...rows.keys()].sort((a, b) => a - b).map(row => {
     const cells = rows.get(row).map((cb, i) =>
       `<td${cb.checked ? ' class="pv-skill-on"' : ''}>${escapeHTML(cb.value)}</td>${i < lastArea ? `<td class="pv-gap-cell${gapClass(i)}"></td>` : ''}`).join('');
-    return `<tr><td class="pv-num">${row}</td>${cells}</tr>`;
+    const leftGap = hasLeftGap ? `<td class="pv-gap-cell${leftClass}"></td>` : '';
+    return `<tr><td class="pv-num">${row}</td>${leftGap}${cells}</tr>`;
   }).join('');
   return `<table class="pv-skill-table"><colgroup><col class="pv-skill-col-num">${cols}</colgroup>`
     + `<thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table>`;

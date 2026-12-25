@@ -25,6 +25,7 @@ const SPELL_TEXT_FIELDS = [
   { key: 'effect', attr: 'effect' },
   { key: 'phrase', attr: 'phrase' },
   { key: 'ref', attr: 'reference_p' },
+  { key: 'get', attr: 'get' },
 ];
 
 /** 蔵書の入力方式('grid' = 表、'text' = ルールブックの書式のテキスト) */
@@ -48,7 +49,7 @@ const collectSpellsFromGrid = () => {
 
 // ── 蔵書のテキスト入力(ルールブックの書式) ──
 // 例:
-//   汎用                     ← 魔法名より前の行(分類など)は読み飛ばす
+//   汎用                     ← 魔法名の1つ上の行は「取得」。それより前の行は読み飛ばす
 //   退去｛デポーテーション｝  ← ルビは魔法名の2行目にする(「退去\nデポーテーション」)
 //   タイプ：呪文
 //   指定特技：《重力》        ← 《》は外す
@@ -63,6 +64,7 @@ const collectSpellsFromGrid = () => {
 
 /** ラベル → 蔵書の項目のキー(null は読み飛ばす項目) */
 const SPELL_TEXT_LABELS = {
+  '取得': 'get',
   'タイプ': 'type',
   '指定特技': 'skill',
   '目標': 'target',
@@ -103,11 +105,12 @@ const normalizeSpellType = (value = '') => {
 
 /** ルールブックの書式のテキスト1件を、蔵書の1行分のデータにする */
 const parseSpellBlock = (block = '') => {
-  const spell = { name: '', type: '', skill: '', target: '', cost: '', effect: '', phrase: '', ref: '' };
+  const spell = { name: '', type: '', skill: '', target: '', cost: '', effect: '', phrase: '', ref: '', get: '' };
   const lines = String(block).replace(/\r\n/g, '\n').split('\n').map(line => line.trim());
   const firstLabelIndex = lines.findIndex(line => SPELL_TEXT_LABEL_PATTERN.test(line));
   const headLines = (firstLabelIndex < 0 ? lines : lines.slice(0, firstLabelIndex)).filter(Boolean);
   if (headLines.length) spell.name = parseSpellNameLine(headLines[headLines.length - 1]);
+  if (headLines.length > 1) spell.get = headLines[headLines.length - 2];
   if (firstLabelIndex < 0) return spell;
 
   const multiline = { effect: [], phrase: [] };
@@ -142,6 +145,8 @@ const parseSpellBlock = (block = '') => {
 
 /** 蔵書の1行分のデータを、ルールブックの書式のテキストにする(参照pは本に無いので、コストの後に足す) */
 const serializeSpellBlock = (spell = {}) => [
+  // 取得は魔法名の1つ上の行。魔法名が無いときは、魔法名と読まれないようにラベルを付ける
+  ...(spell.get ? [spell.name ? spell.get : `取得：${spell.get}`] : []),
   serializeSpellName(spell.name || ''),
   `タイプ：${spell.type || ''}`,
   `指定特技：${spell.skill || ''}`,
@@ -179,11 +184,43 @@ const collectRelations = () => {
   return relations;
 };
 
-/** 蔵書の空行判定(魔法名・指定特技・対象・コスト・効果・呪句・参照pが全て空なら空行とみなす) */
-const isEmptySpellRow = (row = {}) => !row.name && !row.skill && !row.target && !row.cost && !row.effect && !row.phrase && !row.ref;
+/** 義務データを収集 */
+const collectDuties = () => {
+  const duties = [];
+  let k = 1;
+  while (document.querySelector(`[name="duty_anchor_${k}"]`)) {
+    duties.push({
+      anchor: document.querySelector(`[name="duty_anchor_${k}"]`).value || '',
+      content: document.querySelector(`[name="duty_content_${k}"]`).value || '',
+    });
+    k++;
+  }
+  return duties;
+};
+
+/** 蔵書の空行判定(魔法名・指定特技・対象・コスト・効果・呪句・参照p・取得が全て空なら空行とみなす) */
+const isEmptySpellRow = (row = {}) => !row.name && !row.skill && !row.target && !row.cost && !row.effect && !row.phrase && !row.ref && !row.get;
 
 /** 関係の空行判定 */
 const isEmptyRelationRow = (row = {}) => !row.anchor && !row.fate && !row.attr && !row.setting;
+
+/** 義務の空行判定 */
+const isEmptyDutyRow = (row = {}) => !row.anchor && !row.content;
+
+/** 行の上下移動ボタン(関係・義務) */
+const moveButtonsHTML = (n) => `
+      <div class="spell-move-cell relation-move-cell">
+        <div class="spell-move-btns">
+          <button type="button" class="btn-move btn-move-up" data-move-row="${n}" title="上へ移動">▲</button>
+          <button type="button" class="btn-move btn-move-down" data-move-row="${n}" title="下へ移動">▼</button>
+        </div>
+      </div>`;
+
+/** 1行の欄に入れるため、改行を取り除く */
+const oneLine = (text = '') => String(text).replace(/\r?\n/g, '');
+
+/** 関係欄のまとめの行数(関係がこれより多ければ、その分増やす) */
+const RELATION_SUMMARY_MIN_ROWS = 10;
 
 // ==========================================
 // DOMContentLoaded — すべての初期化を集約
@@ -197,7 +234,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const addSpellBtn = document.getElementById('add_spell_btn');
   const removeSpellBtn = document.getElementById('remove_spell_btn');
   let spellCount = 0;
-  const SPELL_HEADER_COUNT = 8;
+  const SPELL_HEADER_COUNT = 9;
   const SPELL_ROW_SIZE = 2;
 
   const bindSpellTextarea = (textarea) => {
@@ -243,6 +280,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <textarea name="spell_cost_${n}" class="spell-textarea" rows="1" data-row="${n}"></textarea>
         <textarea name="spell_effect_${n}" class="spell-textarea" rows="1" data-row="${n}"></textarea>
         <input type="text" name="spell_reference_p_${n}" />
+        <input type="text" name="spell_get_${n}" title="取得(汎用・書警・禁書など)" aria-label="取得" />
         <div class="spell-move-cell">
           <div class="spell-move-btns">
             <button type="button" class="btn-move btn-move-up" data-spell-row="${n}" title="上へ移動">▲</button>
@@ -403,11 +441,11 @@ document.addEventListener('DOMContentLoaded', () => {
   updateSpellModeUI();
 
   // ──────────────────────────────
-  // 3. 領域 → ギャップ連動
+  // 3. 領域 → ギャップ連動(表は左右でつながるので、闇の右のギャップは星の左の gap0)
   // ──────────────────────────────
   const areaSelect = document.getElementById('area');
-  const gaps = [1, 2, 3, 4, 5].map(n => document.getElementById(`gap${n}`));
-  const AREA_GAP_MAP = { '星': [0], '獣': [0, 1], '力': [1, 2], '歌': [2, 3], '夢': [3, 4], '闇': [4] };
+  const gaps = [0, 1, 2, 3, 4, 5].map(n => document.getElementById(`gap${n}`));
+  const AREA_GAP_MAP = { '星': [0, 1], '獣': [1, 2], '力': [2, 3], '歌': [3, 4], '夢': [4, 5], '闇': [5, 0] };
 
   if (areaSelect) {
     areaSelect.addEventListener('change', (e) => {
@@ -423,12 +461,34 @@ document.addEventListener('DOMContentLoaded', () => {
   const addRelationBtn = document.getElementById('add_relation_btn');
   const removeRelationBtn = document.getElementById('remove_relation_btn');
   let relationCount = 0;
-  const RELATION_HEADER_COUNT = 5;
-  const RELATION_ROW_SIZE = 5;
+  const RELATION_HEADER_COUNT = 6;
+  const RELATION_ROW_SIZE = 6;
 
-  const bindRelationTextarea = (textarea) => {
-    textarea.addEventListener('input', () => resizeTextareaRow(relationList, '.relation-textarea', textarea.dataset.row));
-    resizeTextareaRow(relationList, '.relation-textarea', textarea.dataset.row);
+  const bindRowTextarea = (list, textarea) => {
+    textarea.addEventListener('input', () => resizeTextareaRow(list, '.relation-textarea', textarea.dataset.row));
+    resizeTextareaRow(list, '.relation-textarea', textarea.dataset.row);
+  };
+
+  /** ▲▼ で、prefix_項目_行番号 の値(と、あればチェック)を隣の行と入れ替える */
+  const bindRowMove = (list, prefix, fields, count, checkPrefix) => {
+    list.addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-move');
+      if (!btn) return;
+      const row = parseInt(btn.dataset.moveRow, 10);
+      const other = btn.classList.contains('btn-move-up') ? row - 1 : row + 1;
+      if (other < 1 || other > count()) return;
+      fields.forEach(field => {
+        const a = list.querySelector(`[name="${prefix}_${field}_${row}"]`);
+        const b = list.querySelector(`[name="${prefix}_${field}_${other}"]`);
+        [a.value, b.value] = [b.value, a.value];
+      });
+      if (checkPrefix) {
+        const a = document.getElementById(`${checkPrefix}_${row}`);
+        const b = document.getElementById(`${checkPrefix}_${other}`);
+        [a.checked, b.checked] = [b.checked, a.checked];
+      }
+      [row, other].forEach(r => resizeTextareaRow(list, '.relation-textarea', String(r)));
+    });
   };
 
   const addRelationRow = () => {
@@ -444,8 +504,8 @@ document.addEventListener('DOMContentLoaded', () => {
       <textarea name="relation_anchor_${n}" class="relation-textarea" rows="1" data-row="${n}"></textarea>
       <textarea name="relation_fate_${n}" class="relation-textarea" rows="1" data-row="${n}"></textarea>
       <textarea name="relation_attr_${n}" class="relation-textarea" rows="1" data-row="${n}"></textarea>
-      <textarea name="relation_setting_${n}" class="relation-textarea" rows="1" data-row="${n}"></textarea>`);
-    relationList.querySelectorAll(`.relation-textarea[data-row="${n}"]`).forEach(bindRelationTextarea);
+      <textarea name="relation_setting_${n}" class="relation-textarea" rows="1" data-row="${n}"></textarea>${moveButtonsHTML(n)}`);
+    relationList.querySelectorAll(`.relation-textarea[data-row="${n}"]`).forEach(ta => bindRowTextarea(relationList, ta));
   };
 
   const removeRelationRow = () => {
@@ -456,22 +516,52 @@ document.addEventListener('DOMContentLoaded', () => {
     relationCount = Math.max(0, relationCount - 1);
   };
 
-  if (relationList) addRelationRow();
+  if (relationList) {
+    addRelationRow();
+    bindRowMove(relationList, 'relation', ['anchor', 'fate', 'attr', 'setting'], () => relationCount, 'relation_check');
+  }
   if (addRelationBtn) addRelationBtn.addEventListener('click', addRelationRow);
   if (removeRelationBtn) removeRelationBtn.addEventListener('click', removeRelationRow);
+
+  // ── 義務 ──
+  const dutyList = document.getElementById('duty_list');
+  let dutyCount = 0;
+  const DUTY_ROW_SIZE = 3;
+
+  const addDutyRow = () => {
+    dutyCount++;
+    const n = dutyCount;
+    dutyList.insertAdjacentHTML('beforeend', `
+      <textarea name="duty_anchor_${n}" class="relation-textarea" rows="1" data-row="${n}"></textarea>
+      <textarea name="duty_content_${n}" class="relation-textarea" rows="1" data-row="${n}"></textarea>${moveButtonsHTML(n)}`);
+    dutyList.querySelectorAll(`.relation-textarea[data-row="${n}"]`).forEach(ta => bindRowTextarea(dutyList, ta));
+  };
+
+  const removeDutyRow = () => {
+    if (dutyCount === 0) return;
+    for (let i = 0; i < DUTY_ROW_SIZE; i++) dutyList.removeChild(dutyList.lastElementChild);
+    dutyCount--;
+  };
+
+  const clearDutyRows = () => { while (dutyCount > 0) removeDutyRow(); };
+
+  addDutyRow();
+  bindRowMove(dutyList, 'duty', ['anchor', 'content'], () => dutyCount);
+  document.getElementById('add_duty_btn').addEventListener('click', addDutyRow);
+  document.getElementById('remove_duty_btn').addEventListener('click', removeDutyRow);
 
   // ──────────────────────────────
   // 5. 保存データの組み立てと反映(JSONファイル・サーバーへの保存・共有リンクは sheet-common.js)
   // ──────────────────────────────
   /** 現在の入力内容からセーブデータ(JSON化可能なオブジェクト)を構築 */
   const buildSaveData = () => {
-    const data = { inputs: {}, checkboxes: {}, spells: [], relations: [], image: savedImageBase64 };
+    const data = { inputs: {}, checkboxes: {}, spells: [], relations: [], duties: [], image: savedImageBase64 };
 
     document.querySelectorAll('input[type="text"], input[type="number"], select, textarea').forEach(el => {
       // 一覧パネル(ログイン・検索)の入力と、タグの入力欄(タグは tags に入れる)は保存しない
       if (el.closest('#history_panel') || el.id === 'tag_input') return;
       if (!el.name) return;
-      if (el.name.startsWith('spell_') || el.name.startsWith('relation_')) return;
+      if (/^(spell_|relation_|duty_)/.test(el.name)) return;
       data.inputs[el.id || el.name] = el.value;
     });
     data.tags = [...characterTags];
@@ -482,6 +572,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     data.spells = collectSpells().filter(row => !isEmptySpellRow(row));
     data.relations = collectRelations().filter(row => !isEmptyRelationRow(row));
+    data.duties = collectDuties().filter(row => !isEmptyDutyRow(row));
     return data;
   };
 
@@ -489,12 +580,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const clearCharacterForm = () => {
     document.querySelectorAll('input[type="text"], input[type="number"], select, textarea').forEach(el => {
       if (el.closest('#history_panel')) return;
-      if (/^(spell_|relation_)/.test(el.name || '')) return;
+      if (/^(spell_|relation_|duty_)/.test(el.name || '')) return;
       if (el.tagName === 'SELECT') el.selectedIndex = 0;
       else el.value = '';
     });
     document.querySelectorAll('.skill-check').forEach(cb => { cb.checked = false; });
-    document.querySelectorAll('.gap-check').forEach(cb => { cb.checked = false; });
+    document.querySelectorAll('.gap-check, .kizu-check').forEach(cb => { cb.checked = false; });
     clearCharacterImage();
     characterTags = [];
     renderTagChips();
@@ -506,6 +597,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 領域を変えたら、特技の表の表示(領域の列)も合わせる
     applyInputsAndCheckboxes(data, (key, el) => { if (key === 'area') el.dispatchEvent(new Event('change')); });
+    // 経歴と機関が1つの欄だった頃のデータは、最初の「/」「／」で分ける
+    if (data.inputs && data.inputs.org === undefined) {
+      const match = /^([^\/／]*)[\/／](.*)$/.exec(data.inputs.history || '');
+      if (match) {
+        document.getElementById('history').value = match[1].trim();
+        document.getElementById('org').value = match[2].trim();
+      }
+    }
     characterTags = normalizeTags(data.tags);
     renderTagChips();
 
@@ -533,6 +632,17 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
+    clearDutyRows();
+    (data.duties || []).filter(row => !isEmptyDutyRow(row)).forEach((duty, idx) => {
+      addDutyRow();
+      const k = idx + 1;
+      document.querySelector(`[name="duty_anchor_${k}"]`).value = duty.anchor || '';
+      document.querySelector(`[name="duty_content_${k}"]`).value = duty.content || '';
+      document.querySelector(`[name="duty_anchor_${k}"]`).dispatchEvent(new Event('input'));
+    });
+    // 義務が無いデータでも、入力できる行を1つ出す
+    if (dutyCount === 0) addDutyRow();
+
     if (data.image) showLoadedImage(data.image);
     syncTabTitle();
   };
@@ -544,21 +654,23 @@ document.addEventListener('DOMContentLoaded', () => {
     name: 'n', m_name: 'mn', gender: 'gd', age: 'a', points: 'pt',
     tier_number: 'tn', tier_name: 'tm', area: 'ar', attack: 'atk', defense: 'df',
     kongen: 'kg', history: 'hs', belief: 'bl', face: 'fc',
-    setting: 'st',
+    setting: 'st', org: 'og', points_used: 'ptu', maka_gain: 'mg', maka_used: 'mu',
     true_name: 'trn', true_effect: 'tre', true_description: 'trd', soul_skill: 'ss',
   };
   const INPUT_KEY_MAP_REV = Object.fromEntries(Object.entries(INPUT_KEY_MAP).map(([k, v]) => [v, k]));
 
-  /** 蔵書行を短縮配列に変換([名前,タイプ,指定特技,対象,コスト,効果,参照p,(旧チャージ機能の名残・位置互換のため空文字列),呪句]) */
+  /** 蔵書行を短縮配列に変換([名前,タイプ,指定特技,対象,コスト,効果,参照p,(旧チャージ機能の名残・位置互換のため空文字列),呪句,取得]) */
   const spellsToArrays = (spells) => spells.map(sp => trimTrailingEmpty([
     sp.name || '', sp.type || '', sp.skill || '', sp.target || '', sp.cost || '', sp.effect || '', sp.ref || '',
     '',
     typeof sp.phrase === 'string' ? sp.phrase : '',
+    sp.get || '',
   ]));
   const arraysToSpells = (arrs) => arrs.map(arr => ({
     name: arr[0] || '', type: arr[1] || '召喚', skill: arr[2] || '', target: arr[3] || '', cost: arr[4] || '',
     effect: arr[5] || '', ref: arr[6] || '',
     phrase: typeof arr[8] === 'string' ? arr[8] : '',
+    get: arr[9] || '',
   }));
 
   /** 関係行を短縮配列に変換([アンカー名,運命,属性,設定,チェック(1/'')]) */
@@ -569,20 +681,26 @@ document.addEventListener('DOMContentLoaded', () => {
     anchor: arr[0] || '', fate: arr[1] || '', attr: arr[2] || '', setting: arr[3] || '', check: arr[4] === '1',
   }));
 
+  /** 義務行を短縮配列に変換([アンカー名,内容]) */
+  const dutiesToArrays = (duties) => duties.map(d => trimTrailingEmpty([d.anchor || '', d.content || '']));
+  const arraysToDuties = (arrs) => arrs.map(arr => ({ anchor: arr[0] || '', content: arr[1] || '' }));
+
   /** 共有用にキー名を持たない最小構造へ変換 */
   const compactifyForShare = (data) => {
     const compact = compactInputsAndChecks(data, INPUT_KEY_MAP);
     if (data.spells && data.spells.length) compact.sp = spellsToArrays(data.spells);
     if (data.relations && data.relations.length) compact.rl = relationsToArrays(data.relations);
+    if (data.duties && data.duties.length) compact.dt = dutiesToArrays(data.duties);
     if (data.tags && data.tags.length) compact.tg = data.tags;
     return compact;
   };
 
   /** compactifyForShareの逆変換(applyLoadedDataが読める形へ復元) */
   const expandFromShare = (compact = {}) => {
-    const data = { ...expandInputsAndChecks(compact, INPUT_KEY_MAP_REV), spells: [], relations: [] };
+    const data = { ...expandInputsAndChecks(compact, INPUT_KEY_MAP_REV), spells: [], relations: [], duties: [] };
     if (compact.sp) data.spells = arraysToSpells(compact.sp);
     if (compact.rl) data.relations = arraysToRelations(compact.rl);
+    if (compact.dt) data.duties = arraysToDuties(compact.dt);
     if (Array.isArray(compact.tg)) data.tags = compact.tg;
     return data;
   };
@@ -604,6 +722,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     while (document.querySelectorAll('.relation-textarea[name^="relation_anchor_"]').length > 0) removeRelationRow();
     addRelationRow();
+    clearDutyRows();
+    addDutyRow();
 
     currentCharacterId = null;
     history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -635,13 +755,13 @@ document.addEventListener('DOMContentLoaded', () => {
     spells.forEach(sp => {
       if (sp.name) {
         const effectOneLine = sp.effect.replace(/\r?\n/g, '');
-        commands += `【${spellFirstLine(sp.name)}】(取得=/種別=${sp.type}/特技=${sp.skill}/目標=${sp.target}/コスト=${sp.cost}/参照p=${sp.ref})効果：${effectOneLine}\n`;
+        commands += `【${spellFirstLine(sp.name)}】(取得=${sp.get || ''}/種別=${sp.type}/特技=${sp.skill}/目標=${sp.target}/コスト=${sp.cost}/参照p=${sp.ref})効果：${effectOneLine}\n`;
       }
     });
 
     const trueName = getFirstValue(['true_name']);
     const trueEffect = getFirstValue(['true_effect']);
-    commands += `\nーーー真の姿ーーー\n「${trueName === '0' ? '' : trueName}」【${trueEffect === '0' ? '' : trueEffect}】\n`;
+    commands += `\nーーー真の姿ーーー\n真の姿解放「${trueName === '0' ? '' : trueName}」【${trueEffect === '0' ? '' : trueEffect}】\n`;
 
     commands += `\nーーー呪句ーーー\n`;
     spells.forEach(sp => {
@@ -716,6 +836,28 @@ FLT　その後表`;
     return commands;
   };
 
+  /** ココフォリアのキャラクターメモ */
+  const buildCharacterMemo = () => {
+    const v = (id) => getFieldValue(id);
+    const skills = getCheckedSkillsByColumn().map(cb => cb.value).join('、');
+    return [
+      'PL：',
+      `名前　：${v('name')}`,
+      `魔法名：${v('m_name')}`,
+      `表の顔：${v('face')}`,
+      `性別：${v('gender')}　年齢：${v('age')}`,
+      '',
+      `第${v('tier_number')}階梯　${v('tier_name')}`,
+      `${v('area')}の領域の魔法使い`,
+      `攻：${v('attack')}　防：${v('defense')}　根：${v('kongen')}`,
+      '',
+      `経歴：${v('history')}　機関：${v('org')}`,
+      `特技：${skills}`,
+      `魂の特技：${v('soul_skill')}`,
+      `真の姿　：${v('true_name')}【${v('true_effect')}】`,
+    ].join('\n');
+  };
+
   const copyNameBtn = document.getElementById('copy_name_btn');
   const nameInput = document.getElementById('name');
 
@@ -748,7 +890,7 @@ FLT　その後表`;
 
       const ccfoliaData = {
         kind: 'character',
-        data: { name: nameValue, initiative: 1, commands, status: statusArr, params: paramsArr, externalUrl: copyShareLink() || '' }
+        data: { name: nameValue, initiative: -1, memo: buildCharacterMemo(), commands, status: statusArr, params: paramsArr, externalUrl: copyShareLink() || '' }
       };
 
       navigator.clipboard.writeText(JSON.stringify(ccfoliaData))
@@ -767,6 +909,35 @@ FLT　その後表`;
     });
   }
 
+  /** text をコピーして、ボタンを一時的に ✔ にする */
+  const copyWithFeedback = (button, text, message) => {
+    navigator.clipboard.writeText(text)
+      .then(() => {
+        const orig = 'コピー';
+        button.textContent = '✔';
+        setTimeout(() => { button.textContent = orig; }, 1000);
+        showToast(message);
+      })
+      .catch(err => { console.error('コピーに失敗しました', err); showToast('コピーに失敗しました。'); });
+  };
+
+  // 関係欄のまとめ(ココフォリアのスクリーンパネル用)。「設定」欄は入れない
+  const copyRelationBtn = document.getElementById('copy_relation_btn');
+  if (copyRelationBtn) {
+    copyRelationBtn.addEventListener('click', () => {
+      const relations = collectRelations();
+      const lastUsed = relations.reduce((last, r, i) => (isEmptyRelationRow(r) ? last : i + 1), 0);
+      const lines = [`関係欄　「${getFieldValue('m_name')}」${getFieldValue('name')}`];
+      for (let i = 0; i < Math.max(RELATION_SUMMARY_MIN_ROWS, lastUsed); i++) {
+        const r = relations[i] || {};
+        const body = (r.anchor || r.fate || r.attr)
+          ? `　${oneLine(r.anchor)}［${oneLine(r.fate)}］${oneLine(r.attr)}／` : '';
+        lines.push(`${String(i + 1).padStart(2, '0')}${body}`);
+      }
+      copyWithFeedback(copyRelationBtn, lines.join('\n'), '関係欄のまとめをクリップボードにコピーしました！');
+    });
+  }
+
   // 真の姿を「名称【効果】\n説明」の形でコピー(空の部分は省く)
   const copyTrueFormBtn = document.getElementById('copy_true_form_btn');
   if (copyTrueFormBtn) {
@@ -778,14 +949,7 @@ FLT　その後表`;
       const head = name + (effect ? `【${effect}】` : '');
       const text = [head, description].filter(Boolean).join('\n');
       if (!text) { showToast('真の姿が入力されていません。'); return; }
-      navigator.clipboard.writeText(text)
-        .then(() => {
-          const orig = copyTrueFormBtn.textContent;
-          copyTrueFormBtn.textContent = '✔';
-          setTimeout(() => { copyTrueFormBtn.textContent = orig; }, 1000);
-          showToast('真の姿をクリップボードにコピーしました！');
-        })
-        .catch(err => { console.error('コピーに失敗しました', err); showToast('コピーに失敗しました。'); });
+      copyWithFeedback(copyTrueFormBtn, text, '真の姿をクリップボードにコピーしました！');
     });
   }
 
@@ -798,9 +962,11 @@ FLT　その後表`;
     const tier = [v('tier_number') && `第${v('tier_number')}階梯`, v('tier_name')].filter(Boolean).join(' ');
 
     const spellRows = collectSpells().filter(sp => sp.name)
-      .map(sp => [sp.name, sp.type, sp.skill, sp.target, sp.cost, sp.effect, sp.phrase || '□', sp.ref]);
+      .map(sp => [sp.name, sp.type, sp.skill, sp.target, sp.cost, sp.effect, sp.phrase || '□', sp.ref, sp.get]);
     const relationRows = collectRelations().filter(r => r.anchor)
       .map(r => [r.check ? '■' : '□', r.anchor, r.fate, r.attr, r.setting]);
+    const dutyRows = collectDuties().filter(d => !isEmptyDutyRow(d))
+      .map(d => [d.anchor, d.content]);
 
     return pvSheet('マギカロギア キャラクターシート', {
       left: [
@@ -809,13 +975,17 @@ FLT　その後表`;
           ['魔法名', v('m_name')],
           ['性別', v('gender')],
           ['年齢', v('age')],
-          ['功績点', v('points')],
+          ['功績点(累計)', v('points')],
+          ['功績点(消費)', v('points_used')],
+          ['魔貨(累計)', v('maka_gain')],
+          ['魔貨(消費)', v('maka_used')],
           ['階梯', tier],
           ['領域', v('area')],
           ['攻撃力', v('attack')],
           ['防御力', v('defense')],
           ['根源力', v('kongen')],
-          ['経歴/機関', v('history')],
+          ['経歴', v('history')],
+          ['機関', v('org')],
           ['信条', v('belief')],
           ['表の顔', v('face')],
         ])),
@@ -827,8 +997,9 @@ FLT　その後表`;
       ],
       sections: [
         pvSection('特技', pvSkillTable() + pvNote('魂の特技', v('soul_skill'))),
-        pvSection('蔵書（修得魔法）', pvTable(['魔法名', 'タイプ', '指定特技', '対象', 'コスト', '効果', '呪句', '参照p'], spellRows, { effectColumns: [5] })),
+        pvSection('蔵書（修得魔法）', pvTable(['魔法名', 'タイプ', '指定特技', '対象', 'コスト', '効果', '呪句', '参照p', '取得'], spellRows, { effectColumns: [5] })),
         pvSection('関係', pvTable(['', 'アンカー名', '運命', '属性', '設定'], relationRows)),
+        pvSection('義務', pvTable(['アンカー名', '内容'], dutyRows, { effectColumns: [1] })),
       ],
     });
   };

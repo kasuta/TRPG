@@ -8,11 +8,11 @@
     <meta property="og:title" content="マギロギキャラシ作成サイト">
     <meta property="og:description" content="マギロギのキャラクターシートを作成・共有するためのサイトです">
     <meta name="twitter:card" content="summary">
-    <link rel="stylesheet" href="../common/sheet-preview.css?v=2026100804">
-    <link rel="stylesheet" href="stylesheet.css">
+    <link rel="stylesheet" href="../common/sheet-preview.css?v=2026122601">
+    <link rel="stylesheet" href="stylesheet.css?v=2026122601">
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
-    <script src="../common/sheet-common.js?v=2026100804" data-game="magirogi" defer></script>
-    <script src="index.js?v=2026100804" defer></script>
+    <script src="../common/sheet-common.js?v=2026122601" data-game="magirogi" defer></script>
+    <script src="index.js?v=2026122601" defer></script>
 </head>
 
 <body>
@@ -133,8 +133,18 @@
             <input id="age" name="age" type="text"/>
           </div>
           <div class="info-row">
-            <label for="points" class="info-label">功績点</label>
+            <label for="points" class="info-label">功績点(累計)</label>
             <input id="points" name="points" type="text"/>
+            <label for="points_used" class="info-label">功績点(消費)</label>
+            <input id="points_used" name="points_used" type="text"/>
+          </div>
+          <div class="info-row">
+            <label for="maka_gain" class="info-label">魔貨(累計)</label>
+            <input id="maka_gain" name="maka_gain" type="text"/>
+            <label for="maka_used" class="info-label">魔貨(消費)</label>
+            <input id="maka_used" name="maka_used" type="text"/>
+          </div>
+          <div class="info-row info-row-full">
             <label for="face" class="info-label">表の顔</label>
             <input id="face" name="face" type="text"/>
           </div>
@@ -169,9 +179,11 @@
               <input id="kongen" name="kongen" type="text"/>
             </div>
           </div>
-          <div class="info-row info-row-full">
-            <label for="history" class="info-label">経歴/機関</label>
+          <div class="info-row">
+            <label for="history" class="info-label">経歴</label>
             <input id="history" name="history" type="text"/>
+            <label for="org" class="info-label">機関</label>
+            <input id="org" name="org" type="text"/>
           </div>
           <div class="info-row info-row-full">
             <label for="belief" class="info-label">信条</label>
@@ -230,19 +242,20 @@
           <label for="skill_r1_c1">特技</label>
           <div class="skill-grid-wrap" aria-label="特技 13行12列">
             <div class="skill-grid">
-              <div class="skill-num-head"></div>
-              <div class="skill-head">星</div><div class="skill-head-gap"></div>
-              <div class="skill-head">獣</div><div class="skill-head-gap"></div>
-              <div class="skill-head">力</div><div class="skill-head-gap"></div>
-              <div class="skill-head">歌</div><div class="skill-head-gap"></div>
-              <div class="skill-head">夢</div><div class="skill-head-gap"></div>
-              <div class="skill-head">闇</div>
+              <div class="skill-num-head"></div><div class="skill-head-gap"></div>
+              <div class="skill-head"><input type="checkbox" id="kizu_c1" class="kizu-check" title="星の疵" aria-label="星の疵">星</div><div class="skill-head-gap"></div>
+              <div class="skill-head"><input type="checkbox" id="kizu_c2" class="kizu-check" title="獣の疵" aria-label="獣の疵">獣</div><div class="skill-head-gap"></div>
+              <div class="skill-head"><input type="checkbox" id="kizu_c3" class="kizu-check" title="力の疵" aria-label="力の疵">力</div><div class="skill-head-gap"></div>
+              <div class="skill-head"><input type="checkbox" id="kizu_c4" class="kizu-check" title="歌の疵" aria-label="歌の疵">歌</div><div class="skill-head-gap"></div>
+              <div class="skill-head"><input type="checkbox" id="kizu_c5" class="kizu-check" title="夢の疵" aria-label="夢の疵">夢</div><div class="skill-head-gap"></div>
+              <div class="skill-head"><input type="checkbox" id="kizu_c6" class="kizu-check" title="闇の疵" aria-label="闇の疵">闇</div>
 
-              <input type="checkbox" id="gap1" class="gap-check"><label for="gap1" class="gap-col" style="grid-column: 3; grid-row: 2 / 13;"></label>
-              <input type="checkbox" id="gap2" class="gap-check"><label for="gap2" class="gap-col" style="grid-column: 5; grid-row: 2 / 13;"></label>
-              <input type="checkbox" id="gap3" class="gap-check"><label for="gap3" class="gap-col" style="grid-column: 7; grid-row: 2 / 13;"></label>
-              <input type="checkbox" id="gap4" class="gap-check"><label for="gap4" class="gap-col" style="grid-column: 9; grid-row: 2 / 13;"></label>
-              <input type="checkbox" id="gap5" class="gap-check"><label for="gap5" class="gap-col" style="grid-column: 11; grid-row: 2 / 13;"></label>
+              <input type="checkbox" id="gap0" class="gap-check"><label for="gap0" class="gap-col" style="grid-column: 2; grid-row: 2 / 13;"></label>
+              <input type="checkbox" id="gap1" class="gap-check"><label for="gap1" class="gap-col" style="grid-column: 4; grid-row: 2 / 13;"></label>
+              <input type="checkbox" id="gap2" class="gap-check"><label for="gap2" class="gap-col" style="grid-column: 6; grid-row: 2 / 13;"></label>
+              <input type="checkbox" id="gap3" class="gap-check"><label for="gap3" class="gap-col" style="grid-column: 8; grid-row: 2 / 13;"></label>
+              <input type="checkbox" id="gap4" class="gap-check"><label for="gap4" class="gap-col" style="grid-column: 10; grid-row: 2 / 13;"></label>
+              <input type="checkbox" id="gap5" class="gap-check"><label for="gap5" class="gap-col" style="grid-column: 12; grid-row: 2 / 13;"></label>
 
               <div class="skill-num">2</div>
               <input id="skill_r2_c1" class="skill-check" name="skill_r2_c1" type="checkbox" value="黄金" /><label for="skill_r2_c1" class="skill-label">黄金</label>
@@ -357,6 +370,7 @@
           <div class="spell-head">コスト</div>
           <div class="spell-head">効果</div>
           <div class="spell-head">参照p</div>
+          <div class="spell-head">取得</div>
           <div class="spell-head"></div>
         </div>
       </div>
@@ -369,17 +383,35 @@
       </div>
     </section>
       <section class="input-panel relation-form">
-      <h2>関係</h2>
+      <div class="true-form-head">
+        <h2>関係</h2>
+        <button type="button" id="copy_relation_btn" class="btn true-form-copy-btn" title="関係欄のまとめをコピー">コピー</button>
+      </div>
       <div class="spell-grid-wrap"> <div class="relation-grid" id="relation_list">
           <div class="relation-head"></div> <div class="relation-head">アンカー名</div>
           <div class="relation-head">運命</div>
           <div class="relation-head">属性</div>
           <div class="relation-head">設定</div>
+          <div class="relation-head"></div>
         </div>
       </div>
       <div class="control-row">
         <button type="button" id="add_relation_btn" class="btn">＋ 関係を追加</button>
         <button type="button" id="remove_relation_btn" class="btn btn-outline">－ 削除</button>
+      </div>
+    </section>
+    <section class="input-panel duty-form">
+      <h2>義務</h2>
+      <div class="spell-grid-wrap">
+        <div class="relation-grid duty-grid" id="duty_list">
+          <div class="relation-head">アンカー名</div>
+          <div class="relation-head">内容</div>
+          <div class="relation-head"></div>
+        </div>
+      </div>
+      <div class="control-row">
+        <button type="button" id="add_duty_btn" class="btn">＋ 義務を追加</button>
+        <button type="button" id="remove_duty_btn" class="btn btn-outline">－ 削除</button>
       </div>
     </section>
     <div class="button-bar">

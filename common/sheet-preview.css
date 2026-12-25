@@ -189,6 +189,16 @@
 	background: transparent;
 }
 
+/* 分野の疵(マギロギ) */
+.pv-kizu {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  color: #fff;
+}
+
 .pv-gap-on {
 	background: var(--selected-bg) !important;
 }
