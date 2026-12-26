@@ -515,8 +515,11 @@ SKILL_TABLE.forEach((row, ri) => {
 /** 特技名 → 特技ID */
 const SKILL_NAME_TO_ID = Object.fromEntries(Object.entries(SKILL_ID_MAP).map(([id, name]) => [name, id]));
 
-// 分野の間のギャップ(器術|体術 〜 戦術|妖術 の5つ。器術と妖術の間には無い)
-const GAP_IDS = ['gap1', 'gap2', 'gap3', 'gap4', 'gap5'];
+// 分野の間のギャップ。gap1〜gap5 は器術|体術 〜 戦術|妖術。
+// gap6 は妖術|器術(器術の左側)で、【魔界工学】で特技表の端がつながるときだけ使う
+const GAP_IDS = ['gap1', 'gap2', 'gap3', 'gap4', 'gap5', 'gap6'];
+// gap6 が塗られる上位流派(キャラシの SCHOOL_GAP_MAP。器術か妖術が得意分野の流派)
+const GAP6_SCHOOLS = ['斜歯忍軍', '隠忍の血統'];
 
 // ==========================================
 // 距離と目標値の計算
@@ -526,9 +529,9 @@ const GAP_IDS = ['gap1', 'gap2', 'gap3', 'gap4', 'gap5'];
  * 2つの分野列間の距離を計算(ギャップ考慮)。
  * 特技表の端は通常つながっていない(器術と妖術は隣ではない)ので、左右に並んだ列の間を数える。
  * 忍法【魔界工学】を持つ(makai が true)ときだけ、器術と妖術が隣り合う。
- * その間は、塗りつぶしていない隙間として数える(ほかの隣の分野と同じ = 2マス)。
+ * その間の隙間は gap6 で、ほかの隙間と同じように数える。
  * col1, col2: 1〜6
- * gaps: { gap1: bool, ..., gap5: bool }。gap_i は col_i と col_(i+1) の間にある
+ * gaps: { gap1: bool, ..., gap6: bool }。gap_i は col_i と col_(i+1) の間にある(gap6 は col6 と col1 の間)
  *   塗りつぶし(true)  → ギャップ0マス + 移動1マス = 1マス
  *   塗りつぶしなし(false) → ギャップ1マス + 移動1マス = 2マス
  */
@@ -539,8 +542,8 @@ function calcColumnDistance(col1, col2, gaps, makai = false) {
   for (let gapIdx = left; gapIdx < right; gapIdx++) direct += cost(gapIdx);
   if (!makai || left === right) return direct;
 
-  // 左の列から器術へ戻り、妖術へ渡って(2マス)、右の列まで戻る道
-  let around = 2;
+  // 左の列から器術へ戻り、妖術へ渡って(gap6)、右の列まで戻る道
+  let around = cost(6);
   for (let gapIdx = 1; gapIdx < left; gapIdx++) around += cost(gapIdx);
   for (let gapIdx = right; gapIdx < 6; gapIdx++) around += cost(gapIdx);
   return Math.min(direct, around);
@@ -608,6 +611,13 @@ const currentCharacter = () => state.characters.find(c => c.key === state.active
 
 const validLostColumns = (cols) => (Array.isArray(cols) ? cols.filter(c => Number.isInteger(c) && c >= 1 && c <= 6) : []);
 
+/** gap6 を保存していなかった頃のキャラは、流派から補う */
+function withGap6(c) {
+  const gaps = c.gaps || {};
+  if (typeof gaps.gap6 === 'boolean') return gaps;
+  return { ...gaps, gap6: (c.schools || []).some(s => GAP6_SCHOOLS.includes(s)) };
+}
+
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
@@ -615,10 +625,10 @@ function loadState() {
     if (Array.isArray(saved.characters)) {
       state.characters = saved.characters
         .filter(c => c && c.key && Array.isArray(c.skills))
-        .map(c => ({ ...c, lostColumns: validLostColumns(c.lostColumns) }));
+        .map(c => ({ ...c, gaps: withGap6(c), lostColumns: validLostColumns(c.lostColumns) }));
     } else if (saved.character && Array.isArray(saved.character.skills)) {
       // 1キャラだけ読み込めた頃の保存形式
-      state.characters = [{ ...saved.character, key: 'c1', lostColumns: validLostColumns(saved.lostColumns) }];
+      state.characters = [{ ...saved.character, gaps: withGap6(saved.character), key: 'c1', lostColumns: validLostColumns(saved.lostColumns) }];
     }
     state.activeCharKey = state.characters.some(c => c.key === saved.activeCharKey)
       ? saved.activeCharKey
